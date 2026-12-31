@@ -194,3 +194,13 @@ svg.chart.low{height:170px}
 .gaps{display:grid;gap:8px}.gaps button{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left;padding:10px 12px}.gaps small{display:block;color:var(--soft);font-size:12px}.gaps .t{--w:24px;display:inline-block;vertical-align:middle;margin:0 1px}
 .tight td+td,.tight td+td small{white-space:nowrap}.tight td small{font-size:12px}
 .two th{vertical-align:bottom}
+/* reviews: who would call the picked discard */
+.cand[data-pick]{cursor:pointer}.cand.pick{background:#12504b;border-radius:5px;box-shadow:-4px 0 0 #ffb34d}
+.cand .tk,.land .cand small span{color:#ffd9a0}.land .cand small{display:flex;justify-content:space-between;line-height:15px}.land .cand.head{min-height:0}.land .cand.head small{display:none}
+.port .cand{grid-template-columns:62px 62px minmax(0,1fr) 40px 40px 40px 42px;gap:4px}.port .cand small{font-size:12px}.port .cand.head em{white-space:nowrap}
+.port .review .hand button small{font-size:9.5px}
+.tks{display:flex;gap:2px 10px;flex-wrap:wrap;line-height:1.1;margin:0}.port .op{gap:3px}.hub.tiny{font-size:8px;line-height:1.1;padding:0}.hub.tiny .p1 b,.hub.tiny .p3 b{display:inline}.hub.tiny .mid{display:none}.hub.tiny>div{padding:0 2px}.hub.tiny .p3{justify-self:start}.hub.tiny .p1{grid-area:2/3;justify-self:end}.tks b{color:#ffd9a0;font-weight:600}.land .op{gap:3px;padding-block:4px}
+.review .hand button.pick::after{content:'';position:absolute;left:8%;right:8%;bottom:-1px;height:4px;border-radius:2px;background:#ffb34d}
+.hub.takes .p1,.hub.takes .p3{font-size:12.5px;line-height:13.5px;padding:0 3px;align-self:start}.hub.takes .p1 b,.hub.takes .p3 b{display:inline}
+.hub.takes i{font-style:normal;display:block;color:#ffd9a0;font-weight:700}.hub.takes .turn i{color:#4a2a00}.hub.takes .p2 i{display:inline;margin-left:8px;font-size:12.5px}.hub.takes .mid strong{font-size:13px}
+.port .hub.takes{font-size:12px;padding:1px}.port .hub.takes .p1,.port .hub.takes .p3{font-size:11.5px;padding:0 1px}.port .hub.takes .mid{padding:0}.port .hub.takes .mid strong{font-size:11.5px}

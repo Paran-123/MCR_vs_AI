@@ -1,11 +1,12 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=f8476cff';
-import { AI, Risk } from './ai.js?v=f8476cff';
-import { Store } from './store.js?v=f8476cff';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, Outcome, complete, unseen } from './analysis.js?v=f8476cff';
-import { compute, matches, describe, wilson } from './stats.js?v=f8476cff';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=f8476cff';
-import { REF } from './ref.js?v=f8476cff';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=f8476cff';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=e4569428';
+import { AI, Risk } from './ai.js?v=e4569428';
+import { Store } from './store.js?v=e4569428';
+import { Calls } from './calls.js?v=e4569428';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=e4569428';
+import { compute, matches, describe, wilson } from './stats.js?v=e4569428';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=e4569428';
+import { REF } from './ref.js?v=e4569428';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=e4569428';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -30,8 +31,8 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = 'f8476cff';   // set by tools/build_site.sh
-let outcomeNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
+const VERSION = 'e4569428';   // set by tools/build_site.sh
+let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400); }
@@ -246,7 +247,8 @@ const clean = r => JSON.parse(JSON.stringify(r));
 const analysing = new Map();
 async function tools() {
   if (!outcomeNet) try { const f = await fetch(new URL('../outcome.bin?v=5', import.meta.url)); if (f.ok) outcomeNet = new Outcome(await f.arrayBuffer()); } catch { /* reviewed without it */ }
-  return { rules, ai, risk, outcome: outcomeNet };
+  if (!callsNet) try { const f = await fetch(new URL('../calls.bin?v=1', import.meta.url)); if (f.ok) callsNet = new Calls(await f.arrayBuffer()); } catch { /* added the next time the hand is opened */ }
+  return { rules, ai, risk, outcome: outcomeNet, calls: callsNet };
 }
 /** Runs the kdens review in the background, once per hand. */
 function review(rec) {
@@ -291,7 +293,7 @@ function river(h, p, cap, max, last) {
 function board(el, h, me, o = {}) {
   const last = h.log.findLast(e => e.k === 'play'), need = needs(h, me);
   const L = !o.fixed ? liveLayout() : o.fixed.key === F.key + o.open ? o.fixed.L : layout(o.need, o.open, 1);
-  if (o.fixed) { o.fixed.key = F.key + o.open; o.fixed.L = L; }
+  if (o.fixed) { o.fixed.key = F.key + o.open; o.fixed.L = L; o.fixed.small = L.hub * L.w < 74 || L.a * L.w < 126; if (o.fixed.small) o.takes = null; }   // no room in the middle: the panel shows them
   document.body.style.setProperty('--w', L.w + 'px');
   // Strips sit on the edges, the rivers and the hub in the middle of what is left.
   const y0 = 1.25 + Math.max(0, L.bh - L.high - L.hub) / 2, hy = y0 + L.r2 * TH + 0.1 + L.hub / 2, mid = L.a + 0.4 + (L.r1 + L.r3) * TH;
@@ -306,8 +308,8 @@ function board(el, h, me, o = {}) {
     const conc = j ? `<span class="conc">${mine.map(face).join('')}${drew == null ? '' : `<span class="drawn">${face(drew)}</span>`}</span>` : '';
     return `<div class="river" ${RIVER[j]}>${river(h, p, j % 2 ? L.b : L.a, L['r' + j], last)}</div>${j ? `<div class="strip p${j}" ${L.live && j % 2 ? STRIP[j].replace('style="', `style="--v:calc(var(--w)*${stripScale(L, need[j], o.open).toFixed(2)});`) : STRIP[j]}>${conc}<span class="melds">${h.packs[p].slice().reverse().map(k => meld(k, p, o.open)).join('')}</span></div>` : ''}${o.calls?.[p] ? `<div class="call" style="left:calc(var(--w)*${CALL[j][0]});top:calc(var(--w)*${CALL[j][1]})"><span>${o.calls[p]}</span></div>` : ''}`;
   };
-  const plate = p => { const j = (p - me + 4) % 4; return `<div class="p${j} ${h.phase !== 'end' && h.turn === p ? 'turn' : ''}" aria-label="${WHO[j]}"><b class="${p ? '' : 'east'}">${WIND[p]}</b>${o.total ? ` <b>${sign(o.total[j])}</b>` : ''} <span class="soft">残${h.walls[p].length}</span></div>`; };
-  patch(el, [...[0, 1, 2, 3].map(wing), `<div class="hub ${L.hub * L.w < 68 ? 'tight' : ''}" ${box(hx, hy, L.a, L.hub, 0)}>${[0, 1, 2, 3].map(plate).join('')}<div class="mid"><strong>${o.title ?? WIND[h.quan] + '場'}</strong>${o.note ? `<div class="assist">${L.hub * L.w < 68 ? o.note.replace('・有効牌', ' ') : o.note}</div>` : ''}</div></div>`]);
+  const plate = p => { const j = (p - me + 4) % 4; return `<div class="p${j} ${h.phase !== 'end' && h.turn === p ? 'turn' : ''}" aria-label="${WHO[j]}"><b class="${p ? '' : 'east'}">${WIND[p]}</b>${o.total ? ` <b>${sign(o.total[j])}</b>` : ''} <span class="soft">残${h.walls[p].length}</span>${(o.takes?.[j] ?? []).map(s => ` <i>${s}</i>`).join('')}</div>`; };
+  patch(el, [...[0, 1, 2, 3].map(wing), `<div class="hub ${L.hub * L.w < 68 ? 'tight' : ''} ${o.takes ? 'takes' : ''} ${o.fixed && L.hub * L.w < 50 ? 'tiny' : ''}" ${box(hx, hy, L.a, L.hub, 0)}>${[0, 1, 2, 3].map(plate).join('')}<div class="mid"><strong>${o.title ?? WIND[h.quan] + '場'}</strong>${o.note ? `<div class="assist">${L.hub * L.w < 68 ? o.note.replace('・有効牌', ' ') : o.note}</div>` : ''}</div></div>`]);
 }
 /** Writes only the regions whose markup changed. */
 function patch(root, parts) {
@@ -358,7 +360,7 @@ function handRow(h, me, live, x) {
   let ts = h.hands[me].slice(), drawn = null;
   if (h.phase === 'self' && h.turn === me && h.drawn != null) drawn = ts.pop();
   ts.sort((a, b) => a - b);
-  const btn = (t, i, c) => `<button ${live ? '' : 'disabled'} class="${c} ${sel === t && handRow.at === i ? 'sel' : ''}" data-tile="${t}" data-i="${i}" aria-label="${TILE_JP[t]}を切る">${x?.r ? `<small class="${hot(riskOf(x, t))}">${short(riskOf(x, t))}</small>` : ''}${tile(t)}</button>`;
+  const pick = x?.m ? pickOf(x) : null, btn = (t, i, c) => `<button ${live || x?.m ? '' : 'disabled'} class="${c} ${sel === t && handRow.at === i ? 'sel' : ''} ${pick === t ? 'pick' : ''}" data-tile="${t}" data-i="${i}" aria-label="${TILE_JP[t]}${live ? 'を切る' : 'の内訳を見る'}">${x?.r ? `<small class="${hot(riskOf(x, t))}">${short(riskOf(x, t))}</small>` : ''}${tile(t)}</button>`;
   return ts.map((t, i) => btn(t, i, '')).join('') + (drawn == null ? '' : btn(drawn, 13, 'drawn'));
 }
 function drawTable() {
@@ -449,6 +451,20 @@ const progress = rec => `<div class="bar"><i id="anp" data-id="${esc(rec.id)}" s
 const rk = x => x == null ? '–' : x < 0.0005 ? '0%' : x < 0.0995 ? (x * 100).toFixed(1) + '%' : (x * 100).toFixed(0) + '%';
 const short = x => x == null ? '' : x < 0.0005 ? '0%' : x < 0.0095 ? (x * 100).toFixed(1) + '%' : Math.round(x * 100) + '%';
 const hot = x => x >= 0.08 ? 'r3' : x >= 0.03 ? 'r2' : '';
+/** The discard whose callers are shown on the table: yours, until another tile or row is tapped. */
+function pickOf(x) {
+  if (R.pick?.k === R.k) return R.pick.t;
+  const a = [x.a, ...x.t.map(y => y[0])].find(a => a >= A.PLAY && a < A.CHI);
+  return a == null ? null : a - A.PLAY;
+}
+const sum = l => l.reduce((a, b) => a + b, 0), whole = p => Math.round(p * 100) + '%';
+/** What stands beside each other seat in the middle of the table, by position from you. */
+function takes(x) {
+  const t = x?.m ? pickOf(x) : null, c = t == null ? null : callsOf(x, t);
+  if (!c) return {};
+  const side = (peng, gang) => ['ポン' + whole(peng), ...(gang >= 0.01 ? ['カン' + whole(gang)] : [])];
+  return { 1: [...(t < 27 ? ['チー' + whole(c[0])] : []), ...side(c[1], c[2])], 2: side(c[3], c[4]), 3: side(c[5], c[6]) };
+}
 function opinion(h) {
   const { rec, k, line } = R, me = rec.seat;
   if (h.phase === 'end') {
@@ -463,16 +479,17 @@ function opinion(h) {
   const list = x.t.slice(0, F.land ? 4 : 5).filter(([, p], i) => i < 3 || p >= 0.005), top = list[0][1];
   if (!list.some(([a]) => a === x.a)) { if (F.land) list.length = Math.min(3, list.length); list.push([x.a, x.p]); }
   const g = grade(x);
-  return `<div class="cand head"><span class="what"><i class="sq"></i>あなた: <span class="grade g-${g}">${GR[g]}</span></span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em><em>${x.e || x.c ? '期待点' : ''}</em></div>` + list.map(([a, p]) => {
+  return `<div class="cand head"><span class="what"><i class="sq"></i>あなた: <span class="grade g-${g}">${GR[g]}</span></span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}<em>${x.e || x.c ? '期待点' : ''}</em></div>` + list.map(([a, p]) => {
     const d = decode(a);
-    let note = '', rr = robOf(x, a), est = choiceOf(x, a);
-    if (d.k === 'play') { const hand = h.hands[me].slice(); hand.splice(hand.indexOf(d.tile), 1); note = outlook(h, me, hand).text; rr = riskOf(x, d.tile); if (x.w) est = [winOf(x, d.tile), scoreOf(x, d.tile)]; }
-    return `<div class="cand ${a === x.a ? 'mine' : ''}"><span class="what">${actName(a, h)}</span><small>${note.replace('・有効牌', ' ').replace('・待ち', ' ')}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${rr == null ? '' : rk(rr)}</em><em class="${est ? cls(est[1]) : ''}">${est ? sign(est[1], 1) : ''}</em></div>`;
-  }).join('') + (reviewed(rec) ? '' : `<p class="small soft">和了率・放銃率・期待点を計算しています…</p>${progress(rec)}`);
+    let note = '', taken = null, rr = robOf(x, a), est = choiceOf(x, a);
+    if (d.k === 'play') { const hand = h.hands[me].slice(); hand.splice(hand.indexOf(d.tile), 1); note = outlook(h, me, hand).text; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); if (x.w) est = [winOf(x, d.tile), scoreOf(x, d.tile)]; }
+    if (taken) taken = whole(sum(taken));
+    return `<div class="cand ${a === x.a ? 'mine' : ''} ${taken && d.tile === pickOf(x) ? 'pick' : ''}" ${taken ? `data-pick="${d.tile}"` : ''}><span class="what">${actName(a, h)}</span><small>${note.replace('・有効牌', F.land ? ' ' : '').replace('・待ち', ' ')}${taken && F.land ? `<span>鳴かれ ${taken}</span>` : ''}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${rr == null ? '' : rk(rr)}</em>${F.land ? '' : `<em class="tk">${taken ?? ''}</em>`}<em class="${est ? cls(est[1]) : ''}">${est ? sign(est[1], 1) : ''}</em></div>`;
+  }).join('') + (R.fixed?.small && x.m ? `<p class="small tks">${Object.entries(takes(x)).map(([j, l]) => `<span>${WHO[j]} <b>${l.join(' ')}</b></span>`).join('')}</p>` : '') + (reviewed(rec) ? '' : `<p class="small soft">和了率・放銃率・期待点を計算しています…</p>${progress(rec)}`);
 }
 function drawReviewState() {
   const h = stateAt(R.k), me = R.rec.seat, area = $('.play-area');
-  board(area.children[0], h, me, { open: R.open, need: R.need, fixed: R.fixed ??= {} });
+  board(area.children[0], h, me, { open: R.open, need: R.need, fixed: R.fixed ??= {}, takes: takes(R.line === 'real' ? R.rec.an?.d.find(d => d.k === R.k) : null) });
   patch({ children: [area.children[1], $('.op')] }, [myMelds(h, me) + handRow(h, me, false, R.line === 'real' ? R.rec.an?.d.find(d => d.k === R.k) : null), opinion(h)]);
   $('#seek').value = R.k;
 }
@@ -671,7 +688,7 @@ function data() {
     <section><h2>リセット</h2><div class="btns"><button data-do="reset">牌譜と成績をすべて消す</button><button data-do="resetcfg">設定を初期状態に戻す</button></div></section>
     <section><h2>AI</h2><div class="aistat">${aiStatus()}</div>
       <p class="small soft">kdens3は、IJCAI 2026麻雀AI大会に出場した3モデルの平均で打つAIです(<a href="https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026">公開モデル</a>、MIT)。軽量化せず、そのままこの端末で動かしています。算番は<a href="https://github.com/ailab-pku/PyMahjongGB">PyMahjongGB</a>と同じ計算部品です。</p>
-      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率、「期待点」はその局の平均的な得点の見込みです。和了率と期待点は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。和了率と期待点は、平均では実際とよく合いますが、1局面ごとには和了率で12ポイント、期待点で8点ほどの誤差があります。数点の差は目安にしてください。</p><p class="small soft">アプリの版: ${VERSION}</p><div class="btns"><button data-do="update">最新版に更新</button></div></section></div>`;
+      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率、「期待点」はその局の平均的な得点の見込みです。和了率と期待点は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。和了率と期待点は、平均では実際とよく合いますが、1局面ごとには和了率で12ポイント、期待点で8点ほどの誤差があります。数点の差は目安にしてください。</p><p class="small soft">「鳴かれ」は、その牌を切ったときに誰かがチー・ポン・カンする確率です。候補の行や手牌を押すと、人ごとの内訳が盤面の中央(狭い画面では候補の下)に出ます。チーは下家だけができ、カンは1%以上のときだけ出します。捨て牌・副露・残り枚数など、あなたから見える情報だけを使った推定で、相手がkdensのように打つとした値です。平均では実際とよく合いますが、30%を超える値は高めに出ることがあります。</p><p class="small soft">アプリの版: ${VERSION}</p><div class="btns"><button data-do="update">最新版に更新</button></div></section></div>`;
 }
 async function saveFile(name, obj) {
   const text = JSON.stringify(obj);
@@ -749,11 +766,12 @@ const DO = {
   sync() { store.sync(); },
 };
 document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const b = e.target.closest('button,[data-pick]'); if (!b || b.disabled) return;
   const d = b.dataset;
   if (d.do) DO[d.do]();
   else if (d.tab) go(d.tab);
   else if (d.act != null) act(+d.act);
+  else if (d.pick != null || (d.tile != null && view === 'review')) { R.pick = { k: R.k, t: +(d.pick ?? d.tile) }; drawReviewState(); }
   else if (d.tile != null) tapTile(+d.tile, +d.i);
   else if (d.len) { cfg.len = +d.len; ls.set('cfg', cfg); home(); }
   else if (d.rec) openReview(store.recs.get(d.rec), d.at);

@@ -1,6 +1,6 @@
 // Review of a finished hand: kdens' opinion on every decision, how the hand is likely to end, how dangerous each
 // discard is, and the same walls played by kdens in your seat.
-import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=f8476cff';
+import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=e4569428';
 
 const r3 = x => Math.round(x * 1000) / 1000, r4 = x => Math.round(x * 10000) / 10000;
 
@@ -99,11 +99,12 @@ const isKong = a => /gang/.test(decode(a).k);
 /** Winning, or the discards: what is weighed after a kong. */
 export const afterKong = f => f.options[f.turn].filter(a => a === A.HU || (a >= A.PLAY && a < A.CHI));
 
-export const AN_V = 5;
+export const AN_V = 6;
 /** Nothing left to compute. */
 export const complete = an => (an?.v ?? 0) >= AN_V;
 /** tools: {rules, ai, risk, outcome}. A review made by an older version is completed, not repeated. */
-export async function analyze({ rules, ai, risk, outcome }, rec, onProgress = () => {}) {
+export async function analyze({ rules, ai, risk, outcome, calls }, rec, onProgress = () => {}) {
+  if (rec.an?.v === 5) return withCalls(rules, calls, rec, rec.an);            // only the chances of calls are missing
   const jobs = [], old = rec.an?.shadow;
   replay(rules, rec, (h, c) => {
     const legal = h.options[rec.seat];
@@ -195,7 +196,20 @@ export async function analyze({ rules, ai, risk, outcome }, rec, onProgress = ()
     d.forEach((x, i) => Object.assign(x, made[i]));
   };
   const [d, shadow, v] = await Promise.all([choices, old ?? play(), choices.then(estimates)]);
-  return { v, d, shadow };
+  return v === AN_V ? withCalls(rules, calls, rec, { v: 5, d, shadow }) : { v, d, shadow };
+}
+/** Adds to every discard decision who would take each tile: m = [tile, 7 chances (see calls.js), tile, ...]. */
+function withCalls(rules, calls, rec, an) {
+  if (!calls) return an;
+  const d = an.d.map(x => ({ ...x })), at = new Map(d.map(x => [x.k, x]));
+  let k = 0;
+  replay(rules, rec, h => {
+    const x = at.get(k++);
+    if (!x || h.phase !== 'self' || h.turn !== rec.seat) return;
+    const tiles = h.options[rec.seat].filter(a => a >= A.PLAY && a < A.CHI).map(a => a - A.PLAY);
+    x.m = calls.of(h, rec.seat, tiles).flatMap((p, i) => [tiles[i], ...p.map(r3)]);
+  });
+  return { ...an, v: AN_V, d };
 }
 const lookup = (l, t) => { if (l) for (let i = 0; i < l.length; i += 2) if (l[i] === t) return l[i + 1]; return null; };
 /** Chance that discarding `t` at decision `x` is won on, or null when it was not estimated. */
@@ -206,6 +220,8 @@ export const robOf = (x, a) => lookup(x.q, a);
 export const winOf = (x, t) => lookup(x.w, t);
 /** [chance of winning, expected score] for a choice that is not a discard, or null. */
 export function choiceOf(x, a) { for (let i = 0; i < (x.c?.length ?? 0); i += 3) if (x.c[i] === a) return [x.c[i + 1], x.c[i + 2]]; return null; }
+/** The 7 chances that discard `t` is called (see calls.js), or null. */
+export function callsOf(x, t) { for (let i = 0; i < (x?.m?.length ?? 0); i += 8) if (x.m[i] === t) return x.m.slice(i + 1, i + 8); return null; }
 /** Expected score of the hand if `t` is discarded at decision `x`, or null. */
 export const scoreOf = (x, t) => lookup(x.e, t);
 
