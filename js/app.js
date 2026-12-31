@@ -1,0 +1,626 @@
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js';
+import { AI } from './ai.js';
+import { Store } from './store.js';
+import { analyze, grade, summary } from './analysis.js';
+import { compute, matches } from './stats.js';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js';
+
+const $ = s => document.querySelector(s), app = $('#app');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+const sign = (x, d = 0) => x == null ? '–' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(d);
+const cls = x => x > 0 ? 'plus' : x < 0 ? 'minus' : '';
+const pct = x => x == null ? '–' : (x * 100).toFixed(1) + '%';
+const WHO = ['あなた', '下家', '対面', '上家'];
+const GR = { match: '一致', close: '次善', doubt: '疑問', far: '大差' };
+const LEN = { 1: '1局', 4: '4局戦', 16: '16局戦' };
+
+const ls = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+const DEFAULTS = { len: 4, land: matchMedia('(pointer:coarse)').matches, speed: 200, assist: true, index: true, onetap: false, auto: true };
+const cfg = { ...DEFAULTS, ...ls.get('cfg', {}) };
+if (![80, 200, 700].includes(cfg.speed)) cfg.speed = 200;
+let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting = null, sel = null, range = 'all', shown = 20;
+const ai = new AI(() => { paintAI(); });
+const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
+
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400); }
+
+// ---------- shell ----------
+const TABS = ['home', 'records', 'stats', 'data'];
+function go(v) {
+  view = v; waiting = null; sel = null; closeSheet();
+  $('#nav').hidden = !TABS.includes(v);
+  for (const b of $('#nav').children) b.dataset.tab === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  try { sessionStorage.setItem('view', v); } catch { /* ok */ }
+  refresh(); app.scrollTop = 0;
+}
+const TABLES = ['table', 'review'];
+const PANEL = 284;   // review panel beside a landscape board
+const isLand = () => document.body.classList.contains('land');
+/** Window mode, safe areas and the hand tile. A portrait window can still show the table sideways (body.rot). */
+let F = {};
+function fit() {
+  const b = document.body, on = TABLES.includes(view), vw = innerWidth, vh = innerHeight, rot = on && cfg.land && vh > vw, W = rot ? vh : vw, H = rot ? vw : vh, land = on && W > H;
+  b.classList.toggle('play', on); b.classList.toggle('rot', rot); b.classList.toggle('land', land); b.classList.toggle('port', on && !land);
+  const set = (k, v) => b.style.setProperty(k, v + 'px');
+  set('--W', W); set('--H', H);
+  if (!on) return;
+  const cs = getComputedStyle($('#probe')), [top, right, bottom, left] = ['Top', 'Right', 'Bottom', 'Left'].map(k => parseFloat(cs['padding' + k]) || 0), rev = view === 'review';
+  const inner = W - left - (land && rev ? PANEL + right : right);
+  const hw = land ? Math.min((inner - 10) / 14.6, H * 0.165, 78) : rev ? Math.min((inner - 10) / 14.6, 50) : Math.min((inner - 12) / 7.45, H * 0.075, 64);
+  F = { land, rev, inner, hw, H: H - top - bottom, key: [W, H, left, right, view].join() };
+  set('--hw', hw);
+}
+/** What the four seats need on the table: discards still lying there, melds and concealed tiles. */
+const needs = (h, me) => [0, 1, 2, 3].map(j => { const p = (me + j) % 4; return { d: h.rivers[p].filter(x => x.taken == null).length, m: h.packs[p].map(k => k.t === 3 ? 4 : 3), c: h.hands[p].length }; });
+const MS = 0.82, TH = 4 / 3;                                   // tiles beside the rivers, relative to a river tile; tile height
+/** Fits the table into the free area with the largest river tile that works. All lengths in river tile widths. */
+function layout(need, open, myRows) {
+  const { land, rev, inner, hw, H } = F, melded = !land && !rev && need[0].m.length;
+  const free = H - (land ? hw * TH + 8 : hw * TH * myRows + (melded ? hw * 0.8 : 0) + 14 + (rev ? 338 : 142)), corner = land && !rev ? 46 : 0;
+  const caps = land ? rev ? [7, 8, 9, 10, 11] : [11] : [6, 7], side = land ? [6] : rev ? [6, 7, 8] : [8, 9, 10];
+  let best = null;
+  for (const a of caps) for (const b of side) {
+    const row = (j, n) => Math.max(1, Math.ceil(need[j].d / n)), r0 = row(0, a), r2 = row(2, a), r1 = Math.max(land ? 2 : 1, row(1, b)), r3 = Math.max(land ? 2 : 1, row(3, b)), hub = land ? 3 : 3.4;
+    for (let w = Math.min(land ? 46 : 40, free / 6); w > 9 && !(best && w <= best.w); w -= 0.5) {
+      const bh = free / w, bw = inner / w, len = bh - Math.max(1.2, corner / w), strip = j => {
+        let cols = 0, left = 0;
+        for (const n of need[j].m) { const l = (n + TH - 1) * MS + 0.15; if (l > left) { cols++; left = len; } left -= l; }
+        return { cols, thick: (open ? Math.ceil(need[j].c / Math.max(1, Math.floor((len - 0.25) / MS))) * MS * TH : 0.8) + cols * (MS * TH + 0.06) + 0.1 };
+      };
+      const s1 = strip(1), s3 = strip(3), high = 1.25 + (r0 + r2) * TH + hub + 0.3, wide = a + 0.4 + (r1 + r3) * TH + s1.thick + s3.thick;
+      if (high > bh || wide > bw || b > bh - 1.2 || (3 + TH) * MS > len) continue;
+      best = { w, a, b, r0, r1, r2, r3, s1, s3, bh, bw, len, hub: Math.min(bh - high + hub, land ? 4.6 : 5.5), high: high - hub };
+      break;
+    }
+  }
+  if (!best) return { w: 9, a: 11, b: 6, r0: 2, r1: 4, r2: 2, r3: 4, s1: { thick: 2 }, s3: { thick: 2 }, bh: free / 9, bw: inner / 9, len: free / 9 - 1.2, hub: 3, high: 8 };
+  return best;
+}
+/** Style of a box w × h (before turning) centred on x, y. */
+const box = (x, y, w, h, deg) => `style="left:calc(var(--w)*${x.toFixed(3)});top:calc(var(--w)*${y.toFixed(3)});width:calc(var(--w)*${w.toFixed(3)});height:calc(var(--w)*${h.toFixed(3)});rotate:${deg}deg"`;
+addEventListener('resize', () => { if (TABLES.includes(view)) { app.replaceChildren(); refresh(); } });
+function refresh() { ai.setHold(view === 'table' && !!T && T.h.phase !== 'end'); fit();  ({ home, records, stats, data, table: drawTable, review: drawReview })[view](); }
+function sheet(html) { const s = $('#sheet'); s.innerHTML = `<div role="dialog" aria-modal="true">${html}</div>`; s.hidden = false; s.querySelector('button')?.focus({ preventScroll: true }); }
+function closeSheet() { $('#sheet').hidden = true; $('#sheet').innerHTML = ''; }
+
+function aiStatus() {
+  if (ai.state === 'ready') return `<p class="small soft">kdens3 準備完了${ai.ms ? `・1手 約${Math.round(ai.ms)}ミリ秒` : ''}</p>`;
+  if (ai.state === 'error') return `<p class="small">AIを読み込めませんでした: ${esc(ai.error)}</p><button data-do="loadai">もう一度読み込む</button>`;
+  const p = ai.progress.reduce((a, b) => a + b, 0) / 3;
+  return `<div class="bar"><i style="width:${p * 100}%"></i></div><p class="small soft num">kdens3を準備中 ${(p * 86).toFixed(0)} / 86 MB(初回だけ。Wi-Fi推奨)</p>`;
+}
+function paintAI() { document.querySelectorAll('.aistat').forEach(e => { e.innerHTML = aiStatus(); }); }
+
+// ---------- home ----------
+function home() {
+  const recs = store.list(), s = recs.length ? compute(recs) : null;
+  app.innerHTML = `<div class="hero"><div><h1>kdens 国標麻雀</h1><p>IJCAI 2026大会AI「kdens3」3人と打ち、同じAIに検討してもらう卓です。</p></div>
+    <div class="fan" aria-hidden="true">${[0, 1, 2, 12, 13, 14, 24, 25, 26].map(t => tile(t)).join('')}</div></div>
+  <div class="page">
+    ${G ? `<button class="pri" data-do="resume">続きから(${LEN[G.len]} ${G.no + 1}局目)</button>` : ''}
+    <div class="seg" role="group" aria-label="対局の長さ">${[1, 4, 16].map(n => `<button data-len="${n}" aria-pressed="${cfg.len === n}">${LEN[n]}</button>`).join('')}</div>
+    <button class="${G ? '' : 'pri'}" data-do="start">${G ? '今の対局をやめて新しく始める' : '対局を始める'}</button>
+    <div class="aistat">${aiStatus()}</div>
+    ${s ? `<div class="figs"><div><b class="${cls(s.total)}">${sign(s.total)}</b><span>累計 ${s.n}局</span></div><div><b class="${cls(s.score.mean)}">${sign(s.score.mean, 1)}</b><span>1局平均</span></div><div><b>${pct(s.win.me.r)}</b><span>和了率</span></div></div>`
+      : '<p class="soft">まだ記録がありません。1局打つと、ここに累計成績が出ます。</p>'}
+    <p class="small soft">8番縛り・花牌なし・各自34枚の牌山(大会と同じ形式)。起家はランダムです。</p>
+  </div>`;
+}
+
+// ---------- live game ----------
+function newGame() {
+  const len = cfg.len;
+  G = { match: Date.now().toString(36) + '-' + cryptoInt(1e6).toString(36), len, no: 0, first: cryptoInt(4), total: [0, 0, 0, 0], hand: null };
+  if (len === 1) G.quan = cryptoInt(4);
+  newHand();
+}
+function newHand() {
+  G.hand = { at: Date.now(), quan: G.quan ?? Math.floor(G.no / 4) % 4, seat: (G.first - G.no % 4 + 4) % 4, walls: packWalls(dealWalls()), moves: [] };
+  ls.set('game', G); openHand();
+}
+function openHand() {
+  const g = G.hand, h = new Hand(rules, { quan: g.quan, walls: unpackWalls(g.walls) });
+  for (let i = 0; h.phase !== 'end' && i < g.moves.length;) { const c = {}; for (const p of h.deciders()) c[p] = g.moves[i++]; h.step(c); }
+  T = { h, me: g.seat, logAt: h.log.length, calls: {}, nocall: false, token: {} };
+  go('table');
+  if (h.phase === 'end') finished(); else run(T);
+}
+
+async function run(t) {
+  const { h, me } = t;
+  try {
+    while (h.phase !== 'end') {
+      const began = performance.now(), who = h.deciders();
+      const bots = Promise.all(who.filter(p => p !== me).map(async p => [p, await ai.choose(h.obs[p], h.options[p], 0)]));
+      bots.catch(() => {});
+      let mine;
+      if (who.includes(me)) {
+        const o = h.options[me];
+        if (h.phase === 'claim' && t.nocall && !o.includes(A.HU)) mine = A.PASS;
+        else {
+          const turn = new Promise(ok => { waiting = ok; sel = null; if (view === 'table') drawTable(); });
+          for (let p = 0; p < 4; p++) if (p !== me) ai.logits(h.obs[p], 1);   // their call decisions, while you think
+          mine = await turn;
+          ai.dropGuesses();
+          if (T !== t) return;
+        }
+      }
+      waiting = null; sel = null;
+      if (view === 'table') drawTable();
+      const c = Object.fromEntries(await bots);
+      if (!who.includes(me)) await sleep(Math.max(0, cfg.speed - (performance.now() - began)));
+      if (T !== t) return;
+      if (mine !== undefined) c[me] = mine;
+      h.step(c);
+      G.hand.moves = h.moves; ls.set('game', G);
+      if (announce(t) && view === 'table') { drawTable(); await sleep(cfg.speed + 150); t.calls = {}; if (T !== t) return; }
+      if (view === 'table') drawTable();
+    }
+    finished();
+  } catch (e) {
+    if (T !== t) return;
+    console.error(e);
+    sheet(`<h2>対局を続けられません</h2><p>${esc(e.message)}</p><p class="soft small">ここまでの内容は残っています。</p><div class="btns"><button class="pri" data-do="retry">再読み込みして続ける</button><button data-do="leave">戻る</button></div>`);
+  }
+}
+const CALL = { chi: '吃', peng: '碰', gang: '槓', angang: '暗槓', bugang: '加槓', ron: '和', tsumo: '自摸' };
+function announce(t) {
+  let any = false;
+  for (const e of t.h.log.slice(t.logAt)) if (CALL[e.k]) { t.calls[e.p] = CALL[e.k]; any = true; }
+  t.logAt = t.h.log.length;
+  return any;
+}
+
+function finished() {
+  ai.setHold(false);
+  const { h, me } = T, g = G.hand;
+  if (!g.saved) {
+    g.saved = `${g.at.toString(36)}-${G.match.split('-')[1]}-${G.no}`;
+    const rec = { id: g.saved, match: G.match, no: G.no, len: G.len, at: g.at, quan: g.quan, seat: me, walls: g.walls, moves: h.moves.slice(), result: clean(h.result) };
+    for (let j = 0; j < 4; j++) G.total[j] += h.result.scores[(me + j) % 4];
+    ls.set('game', G);
+    store.save(rec);
+    if (cfg.auto) review(rec);
+  }
+  if (view === "table") { drawTable(); resultSheet(); }
+}
+const clean = r => JSON.parse(JSON.stringify(r));
+
+const analysing = new Map();
+/** Runs the kdens review in the background, once per hand. */
+function review(rec) {
+  if (rec.an) return Promise.resolve(rec);
+  if (!analysing.has(rec.id)) {
+    const job = { p: 0 };
+    job.promise = analyze(rules, ai, rec, p => { job.p = p; const e = $('#anp'); if (e && e.dataset.id === rec.id) e.style.width = p * 100 + '%'; })
+      .then(an => { const r = { ...rec, an: clean(an) }; if (!store.recs.get(rec.id)?.del) store.save(r); return r; })
+      .finally(() => analysing.delete(rec.id));
+    job.promise.catch(() => {});
+    analysing.set(rec.id, job);
+  }
+  return analysing.get(rec.id).promise;
+}
+
+function resultBody(r, h, me) {
+  if (r.type === 'draw') return '<h2>流局</h2>';
+  const j = (r.winner - me + 4) % 4, hand = h.hands[r.winner].slice();
+  if (r.type === 'tsumo') hand.pop();
+  const how = r.type === 'tsumo' ? 'ツモ和了' : `${WHO[(r.from - me + 4) % 4]}から和了`;
+  return `<h2>${WHO[j]}の${how}</h2>
+    <div class="win">${h.packs[r.winner].map(k => meld(k, r.winner, true)).join('')}<span class="tiles">${hand.sort((a, b) => a - b).map(t => tile(t)).join('')}</span>${tile(r.tile, 'hot')}</div>
+    <div class="fans">${r.fans.map(([id, n]) => `<span>${FAN_JP[id]}${n > 1 ? ' ×' + n : ''}</span><i>${FAN_PT[id] * n}</i>`).join('')}<span class="sum">合計</span><i class="sum">${r.fan}番</i></div>`;
+}
+const pts = (xs, sub) => `<div class="pts">${xs.map((x, j) => `<div>${WHO[j]}<b class="${cls(x)}">${sign(x)}</b>${sub ? `<span class="soft num">${sign(sub[j])}</span>` : ''}</div>`).join('')}</div>`;
+
+function resultSheet() {
+  const { h, me } = T, r = h.result, d = [0, 1, 2, 3].map(j => r.scores[(me + j) % 4]), last = G.no + 1 >= G.len;
+  const rank = G.total.filter(x => x > G.total[0]).length + 1;
+  sheet(`<div class="res"><div>${resultBody(r, h, me)}</div><div>${last && G.len > 1 ? `<h2>対局終了 ${rank}位</h2>` : ''}${pts(d, G.len > 1 ? G.total : null)}${G.len > 1 ? `<p class="small soft">下段は${G.no + 1}局目までの合計です。</p>` : ''}
+    <div class="btns"><button class="pri" data-do="${last ? 'end' : 'next'}">${last ? '終了する' : '次の局へ'}</button><button data-do="reviewnow">この局を検討</button></div></div></div>`);
+}
+
+// ---------- table drawing ----------
+/** Discards from the owner's side of the table; called tiles move to the caller's meld. Slightly darker tiles were drawn and thrown straight away (ツモ切り). */
+function river(h, p, cap, last) {
+  const a = h.rivers[p], rows = [];
+  a.map((d, i) => [d, last?.p === p && i === a.length - 1]).filter(([d]) => d.taken == null)
+    .forEach(([d, hot], i) => (rows[Math.floor(i / cap)] ??= []).push(tile(d.tile, (d.tsumogiri ? 'tg ' : '') + (hot ? 'last' : ''))));
+  return rows.map(r => `<div>${r.join('')}</div>`).join('');
+}
+function board(el, h, me, o = {}) {
+  const last = h.log.findLast(e => e.k === 'play'), rows = F.land ? 1 : Math.max(1, Math.ceil(h.hands[me].length / 7));
+  const L = o.fixed?.key === F.key + o.open ? o.fixed.L : layout(o.need ?? needs(h, me), o.open, o.need ? 1 : rows);
+  if (o.fixed) { o.fixed.key = F.key + o.open; o.fixed.L = L; }
+  document.body.style.setProperty('--w', L.w + 'px');
+  // Strips sit on the edges, the rivers and the hub in the middle of what is left.
+  const y0 = 1.25 + Math.max(0, L.bh - L.high - L.hub) / 2, hy = y0 + L.r2 * TH + 0.1 + L.hub / 2, mid = L.a + 0.4 + (L.r1 + L.r3) * TH;
+  const x0 = L.s3.thick + (L.bw - L.s1.thick - L.s3.thick - mid) / 2, hx = x0 + L.r3 * TH + 0.2 + L.a / 2, sy = Math.max(1.2 + L.b / 2, Math.min(hy, L.bh - L.b / 2)), ly = L.bh - L.len / 2;
+  const RIVER = [box(hx, hy + L.hub / 2 + 0.1 + L.r0 * TH / 2, L.a, L.r0 * TH, 0), box(hx + L.a / 2 + 0.2 + L.r1 * TH / 2, sy, L.b, L.r1 * TH, -90), box(hx, hy - L.hub / 2 - 0.1 - L.r2 * TH / 2, L.a, L.r2 * TH, 180), box(hx - L.a / 2 - 0.2 - L.r3 * TH / 2, sy, L.b, L.r3 * TH, 90)];
+  const STRIP = [, box(L.bw - L.s1.thick / 2, ly, L.len, L.s1.thick, -90), box(L.bw / 2, 0.57, Math.min(18, L.bw), 1.12, 180), box(L.s3.thick / 2, ly, L.len, L.s3.thick, 90)];
+  const CALL = [[hx, hy + L.hub / 2 + 0.7], [hx + L.a / 2 + 1.6, sy], [hx, hy - L.hub / 2 - 0.7], [hx - L.a / 2 - 1.6, sy]];
+  const wing = p => {
+    const j = (p - me + 4) % 4, mine = h.hands[p].slice(), drew = h.phase === 'self' && h.turn === p && h.drawn != null ? mine.pop() : null;
+    if (o.open) mine.sort((a, b) => a - b);
+    const face = t => o.open ? tile(t) : '<i class="bk"></i>';
+    const conc = j ? `<span class="conc">${mine.map(face).join('')}${drew == null ? '' : `<span class="drawn">${face(drew)}</span>`}</span>` : '';
+    return `<div class="river" ${RIVER[j]}>${river(h, p, j % 2 ? L.b : L.a, last)}</div>${j ? `<div class="strip p${j}" ${STRIP[j]}>${conc}<span class="melds">${h.packs[p].slice().reverse().map(k => meld(k, p, o.open)).join('')}</span></div>` : ''}${o.calls?.[p] ? `<div class="call" style="left:calc(var(--w)*${CALL[j][0]});top:calc(var(--w)*${CALL[j][1]})"><span>${o.calls[p]}</span></div>` : ''}`;
+  };
+  const plate = p => { const j = (p - me + 4) % 4; return `<div class="p${j} ${h.phase !== 'end' && h.turn === p ? 'turn' : ''}" aria-label="${WHO[j]}"><b class="${p ? '' : 'east'}">${WIND[p]}</b>${o.total ? ` <b>${sign(o.total[j])}</b>` : ''} <span class="soft">残${h.walls[p].length}</span></div>`; };
+  patch(el, [...[0, 1, 2, 3].map(wing), `<div class="hub" ${box(hx, hy, L.a, L.hub, 0)}>${[0, 1, 2, 3].map(plate).join('')}<div class="mid"><strong>${o.title ?? WIND[h.quan] + '場'}</strong>${o.note ? `<div class="assist">${o.note}</div>` : ''}</div></div>`]);
+}
+/** Writes only the regions whose markup changed. */
+function patch(root, parts) {
+  parts.forEach((html, i) => { const el = root.children[i]; if (el.html !== html) { el.innerHTML = html; el.html = html; } });
+}
+const BOARD = '<div class="board">' + '<div class="cell"></div>'.repeat(5) + '</div>';
+const myMelds = (h, me) => h.packs[me].length ? `<div class="mine">${h.packs[me].slice().reverse().map(k => meld(k, me, true)).join('')}</div>` : '';
+function markSame() { document.querySelectorAll('.t.same').forEach(u => u.classList.remove('same')); if (sel != null) document.querySelectorAll(`.board .t[data-t="${sel}"]`).forEach(u => u.classList.add('same')); }
+/** Tiles of `t` the player cannot see yet. */
+function unseen(h, me, t) {
+  let n = 4 - h.shown[t] - h.hands[me].filter(x => x === t).length;
+  for (const k of h.packs[me]) if (k.hidden && k.tile === t) n -= 4;
+  return Math.max(0, n);
+}
+function outlook(h, me, hand) {
+  const s = rules.shanten(hand), left = s.useful.reduce((a, t) => a + unseen(h, me, t), 0);
+  if (s.n > 0) return { n: s.n, left, text: `${s.n}向聴・有効牌${left}枚` };
+  const waits = s.useful.map(t => {
+    const base = { last: h.shown[t] === 3, quan: h.quan, seat: me };
+    return { t, left: unseen(h, me, t), ron: rules.fan(h.packs[me], hand, t, base).total, tsumo: rules.fan(h.packs[me], hand, t, { ...base, self: true }).total };
+  });
+  return { n: 0, left, waits, text: `聴牌・待ち${left}枚` };
+}
+function assistBar(h, me) {
+  let hand = h.hands[me].slice();
+  if (hand.length % 3 === 2) { if (sel == null) return '<span class="soft">切る牌を選んでください</span>'; hand.splice(hand.indexOf(sel), 1); }
+  const o = outlook(h, me, hand);
+  if (!o.waits) return `<span>${sel == null ? '' : TILE_JP[sel] + '切り '}${o.text}</span>`;
+  return `<span>聴牌</span>${o.waits.map(w => `<span>${tile(w.t)}残${w.left} ${w.ron >= 8 ? w.ron + '番' : w.tsumo >= 8 ? `ツモのみ${w.tsumo}番` : `${w.ron}番で不足`}</span>`).join('')}`;
+}
+function actButtons(h, me) {
+  if (!waiting) return '';
+  const o = h.options[me], b = [];
+  for (const a of o) {
+    const d = decode(a), t = d.tile;
+    if (d.k === 'hu') b.unshift(`<button class="pri" data-act="1">和 ${(h.phase === 'self' ? h.fan : h.fans[me]).total}番</button>`);
+    if (d.k === 'chi') b.push(`<button data-act="${a}">吃 <span class="tiles">${tile(t - 1)}${tile(t)}${tile(t + 1)}</span></button>`);
+    if (d.k === 'peng') b.push(`<button data-act="${a}">碰 ${tile(t)}</button>`);
+    if (d.k.endsWith('gang')) b.push(`<button data-act="${a}">${CALL[d.k]} ${tile(t)}</button>`);
+    if (d.k === 'pass') b.push('<button class="pass" data-act="0">見送る</button>');
+  }
+  const pass = b.findIndex(x => x.includes('class="pass"'));
+  if (pass >= 0) b.push(b.splice(pass, 1)[0]);
+  return b.join('');
+}
+const nocallBtn = () => T?.h.phase === 'end' ? '' : `<button class="pass" data-do="nocall" aria-pressed="${!!T?.nocall}">鳴きなし</button>`;
+function handRow(h, me, live) {
+  let ts = h.hands[me].slice(), drawn = null;
+  if (h.phase === 'self' && h.turn === me && h.drawn != null) drawn = ts.pop();
+  ts.sort((a, b) => a - b);
+  const btn = (t, i, c) => `<button ${live ? '' : 'disabled'} class="${c} ${sel === t && handRow.at === i ? 'sel' : ''}" data-tile="${t}" data-i="${i}" aria-label="${TILE_JP[t]}を切る">${tile(t)}</button>`;
+  return ts.map((t, i) => btn(t, i, '')).join('') + (drawn == null ? '' : btn(drawn, 13, 'drawn'));
+}
+function drawTable() {
+  if (!T) return go('home');
+  const { h, me } = T, my = waiting && h.phase === 'self', end = h.phase === 'end';
+  const title = WIND[h.quan] + (G.len > 1 ? G.no % 4 + 1 + '局' : '場');
+  let tb = app.querySelector('.tb');
+  if (!tb) { app.innerHTML = `<div class="tb"><div class="menu"></div>${BOARD}<div class="assist"></div><div class="acts"></div><div class="hand"></div></div>`; tb = app.firstChild; }
+  const note = cfg.assist && !end ? assistBar(h, me) : '';
+  board(tb.children[1], h, me, { total: G.len > 1 ? G.total : null, calls: T.calls, open: end, title, note: F.land ? note : '' });
+  tb.children[4].className = `hand ${waiting || end ? '' : 'off'}`;
+  patch({ children: [tb.children[0], ...[...tb.children].slice(2)] }, [`<button data-do="menu">メニュー</button>${nocallBtn()}`, F.land ? '' : note, actButtons(h, me), myMelds(h, me) + handRow(h, me, my)]);
+  markSame();
+}
+/** After the first tap: start on the next player's move as if this tile goes through uncalled. */
+function guess(t) {
+  const g = G.hand, h = new Hand(rules, { quan: g.quan, walls: unpackWalls(g.walls) });
+  for (let i = 0; i < T.h.moves.length;) { const c = {}; for (const p of h.deciders()) c[p] = T.h.moves[i++]; h.step(c); }
+  h.step({ [T.me]: A.PLAY + t });
+  if (h.phase === 'claim') h.step(Object.fromEntries(h.deciders().map(p => [p, A.PASS])));
+  if (h.phase === 'self' && h.turn !== T.me) ai.logits(h.obs[h.turn], 1);
+}
+function act(a) { const w = waiting; if (!w || !T.h.options[T.me].includes(a)) return; waiting = null; w(a); }
+function tapTile(t, i) {
+  if (!waiting || T.h.phase !== 'self') return;
+  if (cfg.onetap || (sel === t && handRow.at === i)) return act(A.PLAY + t);
+  sel = t; handRow.at = i; drawTable();
+  setTimeout(() => { if (sel === t && waiting) guess(t); }, 0);
+}
+function fanTable() {
+  const by = {};
+  FAN_JP.forEach((n, i) => { if (i && i !== 81) (by[FAN_PT[i]] ??= []).push(n); });
+  sheet(`<h2>番数表(8番から和了)</h2>${Object.keys(by).sort((a, b) => b - a).map(v => `<div><b class="num">${v}番</b> <span class="small">${by[v].join('、')}</span></div>`).join('')}<button data-do="close">閉じる</button>`);
+}
+
+// ---------- records ----------
+function outcome(r) {
+  const x = r.result, s = r.seat;
+  if (x.type === 'draw') return '流局';
+  const main = x.fans.reduce((a, b) => FAN_PT[b[0]] > FAN_PT[a[0]] ? b : a, x.fans[0])[0];
+  if (x.winner === s) return `${x.type === 'tsumo' ? 'ツモ' : 'ロン'} ${FAN_JP[main]} ${x.fan}番`;
+  return x.type === 'ron' && x.from === s ? `放銃 ${x.fan}番` : `${WHO[(x.winner - s + 4) % 4]}の和了 ${x.fan}番`;
+}
+const day = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+function records() {
+  const ms = matches(store.list()), todo = store.list().filter(r => !r.an).length;
+  app.innerHTML = `<div class="page"><h1>牌譜</h1>
+    ${todo ? `<div class="row between"><span class="soft">未検討 ${todo}局</span><button data-do="allreview" ${analysing.size ? 'disabled' : ''}>${analysing.size ? '検討中…' : 'まとめて検討'}</button></div>` : ''}
+    ${ms.length ? '' : '<p class="soft">対局すると、1局ごとに牌譜が自動で保存されます。</p>'}
+    ${ms.slice(0, shown).map(m => `<div class="match"><div class="row between small"><span class="soft">${day(m.at)}・${LEN[m.len] ?? ''}${m.done || m.len === 1 ? '' : '(途中)'}</span>${m.len > 1 ? `<span class="num">${m.done ? m.rank + '位 ' : ''}<span class="${cls(m.total[0])}">${sign(m.total[0])}</span></span>` : ''}</div>
+      ${m.hands.map(r => { const s = r.an && summary(r.an), x = r.result.scores[r.seat]; return `<button class="rec" data-rec="${esc(r.id)}"><span class="soft small">${WIND[r.quan]}場${WIND[r.seat]}家</span><span>${outcome(r)}</span><b class="${cls(x)}">${sign(x)}</b><span class="tag num">${s ? s.rate == null ? '選択なし' : '一致 ' + Math.round(s.rate * 100) + '%' : analysing.has(r.id) ? '検討中' : '未検討'}</span></button>`; }).join('')}</div>`).join('')}
+    ${ms.length > shown ? '<button data-do="more">さらに表示</button>' : ''}</div>`;
+}
+
+// ---------- review ----------
+async function openReview(rec) {
+  R = { rec, k: 0, line: 'real', open: true, back: view === 'table' ? 'table' : 'records' };
+  build(); go('review');
+  if (!rec.an) {
+    try { const r = await review(rec); if (R?.rec.id === rec.id) { R.rec = r; build(); if (view === 'review') drawReview(); } }
+    catch (e) { toast('検討できませんでした: ' + e.message); }
+  } else jump(1, true);
+}
+function build() {
+  const rec = R.rec, moves = R.line === 'real' ? rec.moves : rec.an.shadow.moves, h = new Hand(rules, { quan: rec.quan, walls: unpackWalls(rec.walls) });
+  R.steps = []; R.fixed = null; R.need = needs(h, rec.seat);
+  // The board keeps one size through the whole hand: the most each seat ever needs.
+  const seen = () => needs(h, rec.seat).forEach((n, j) => { const m = R.need[j]; m.d = Math.max(m.d, n.d); m.c = Math.max(m.c, n.c); if (n.m.length >= m.m.length) m.m = n.m; });
+  for (let i = 0; h.phase !== 'end' && i < moves.length;) { const c = {}; for (const p of h.deciders()) c[p] = moves[i++]; R.steps.push(c); h.step(c); seen(); }
+  R.k = Math.min(R.k, R.steps.length);
+}
+function stateAt(k) {
+  const h = new Hand(rules, { quan: R.rec.quan, walls: unpackWalls(R.rec.walls) });
+  for (let i = 0; i < k; i++) h.step(R.steps[i]);
+  return h;
+}
+function actName(a, h) {
+  const d = decode(a);
+  if (d.k === 'pass') return '見送り';
+  if (d.k === 'hu') return '和了';
+  if (d.k === 'play') return tile(d.tile) + '切り';
+  if (d.k === 'chi') return '吃' + tile(d.tile - 1) + tile(d.tile) + tile(d.tile + 1);
+  return CALL[d.k] + tile(d.tile);
+}
+function opinion(h) {
+  const { rec, k, line } = R, me = rec.seat;
+  if (h.phase === 'end') {
+    const s = rec.an && summary(rec.an), x = rec.result.scores[me], y = rec.an?.shadow.result.scores[me];
+    return `<div class="row between"><b>${line === 'real' ? outcome({ ...rec, result: h.result }) : 'kdensが打った結果: ' + outcome({ ...rec, result: h.result })}</b><button data-do="fansheet">点数の内訳</button></div>
+      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}</p><p class="num">あなた <b class="${cls(x)}">${sign(x)}</b>・同じ牌山でkdens <b class="${cls(y)}">${sign(y)}</b></p>` : ''}`;
+  }
+  if (line !== 'real') return '<p class="soft">あなたの席もkdensが打った場合の進行です。</p>';
+  if (!rec.an) return `<p>kdensが検討しています…</p><div class="bar"><i id="anp" data-id="${esc(rec.id)}" style="width:${(analysing.get(rec.id)?.p ?? 0) * 100}%"></i></div><p class="small soft">この間も牌譜は再生できます。</p>`;
+  const x = rec.an.d.find(d => d.k === k);
+  if (!x) return `<p class="soft">${h.phase === 'self' && h.turn !== me ? WHO[(h.turn - me + 4) % 4] + 'の番です。' : 'あなたの選択はありません。'}「前/次のズレ」で、kdensと違う手に飛べます。</p>`;
+  const list = x.t.slice(0, 3).filter(([, p], i) => !i || p >= 0.005), top = list[0][1];
+  if (!list.some(([a]) => a === x.a)) list.push([x.a, x.p]);
+  const g = grade(x);
+  return `<div class="row between"><span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--me);margin-right:6px"></i>あなたの手: <span class="grade g-${g}">${GR[g]}</span></span><span class="small soft">kdensが選ぶ割合</span></div>` + list.map(([a, p]) => {
+    const d = decode(a);
+    let note = '';
+    if (d.k === 'play') { const hand = h.hands[me].slice(); hand.splice(hand.indexOf(d.tile), 1); note = outlook(h, me, hand).text; }
+    return `<div class="cand ${a === x.a ? 'mine' : ''}"><span class="what">${actName(a, h)}</span><small>${F.land ? note.replace('・有効牌', ' ').replace('・待ち', ' ') : note}</small><span class="bar"><i style="display:block;width:${p * 100}%"></i></span><em>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</em></div>`;
+  }).join('');
+}
+function drawReviewState() {
+  const h = stateAt(R.k), me = R.rec.seat, area = $('.play-area');
+  board(area.children[0], h, me, { open: R.open, need: R.need, fixed: R.fixed ??= {} });
+  patch({ children: [area.children[1], $('.op')] }, [myMelds(h, me) + handRow(h, me, false), opinion(h)]);
+  $('#seek').value = R.k;
+}
+function drawReview() {
+  if (!R) return go('records');
+  sel = null;
+  const dis = R.rec.an && R.line === 'real' ? '' : 'disabled';
+  app.innerHTML = `<div class="review"><div class="side"><div class="top"><button data-do="back">戻る</button><span class="grow"></span><button data-do="reopen">${R.open ? '手牌を隠す' : '全員の手牌'}</button><button data-do="turn">${document.body.classList.contains('land') ? '縦に' : '横に'}</button><button data-do="recmenu" aria-label="この牌譜の操作">操作</button></div>
+    ${R.rec.an ? `<div class="seg"><button data-line="real" aria-pressed="${R.line === 'real'}">あなたの局</button><button data-line="ai" aria-pressed="${R.line === 'ai'}">kdensが打ったら</button></div>` : '<div></div>'}
+    <div class="op" style="order:2"></div>
+    <input style="order:3" type="range" id="seek" min="0" max="${R.steps.length}" value="${R.k}" aria-label="手順">
+    <div class="ctl" style="order:4"><button data-jump="-1" ${dis}>前のズレ</button><button data-step="-1">戻す</button><button data-step="1">進める</button><button data-jump="1" ${dis}>次のズレ</button></div></div>
+    <div class="play-area" style="order:1">${BOARD}<div class="hand"></div></div></div>`;
+  drawReviewState();
+}
+function jump(dir, quiet) {
+  const miss = R.rec.an.d.filter(x => grade(x) !== 'match').map(x => x.k), k = dir > 0 ? miss.find(x => x > R.k) ?? (quiet ? miss[0] : undefined) : miss.filter(x => x < R.k).pop();
+  if (k == null) return quiet ? undefined : toast(miss.length ? 'この先にkdensと違う手はありません' : '全手がkdensと一致しています');
+  R.k = k; drawReviewState();
+}
+
+// ---------- stats ----------
+const nice = (lo, hi) => { const s = (hi - lo) / 4 || 1, m = 10 ** Math.floor(Math.log10(s)), st = [1, 2, 5, 10].map(x => x * m).find(x => x >= s), out = []; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) out.push(v); return out; };
+function lineChart(el, series, label) {
+  const W = el.clientWidth, H = 200, l = 40, r = 58, t = 10, b = 22, n = series[0].v.length;
+  if (!W) return;
+  const all = series.flatMap(s => s.v).concat(0), lo = Math.min(...all), hi = Math.max(...all, lo + 10), x = i => l + (W - l - r) * (n < 1 ? 0 : i / n), y = v => t + (H - t - b) * (1 - (v - lo) / (hi - lo));
+  const ends = series.map(s => ({ ...s, y: y(s.v[n - 1]) })).sort((a, b) => a.y - b.y);
+  if (ends[1] && ends[1].y - ends[0].y < 15) { const m = (ends[0].y + ends[1].y) / 2; ends[0].y = m - 8; ends[1].y = m + 8; }
+  el.innerHTML = nice(lo, hi).map(v => `<path d="M${l} ${y(v)}H${W - r}" stroke="${v ? '#174f4b' : '#5b8f88'}"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')
+    + series.map(s => `<path d="M${x(0)} ${y(0)}${s.v.map((v, i) => `L${x(i + 1).toFixed(1)} ${y(v).toFixed(1)}`).join('')}" fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round"/>`).join('')
+    + ends.map(s => `<circle cx="${x(n)}" cy="${y(s.v[n - 1])}" r="4" fill="${s.c}" stroke="#072f2d" stroke-width="2"/><text x="${x(n) + 9}" y="${s.y + 4}" style="fill:#f7f2e4">${sign(s.v[n - 1])}</text>`).join('')
+    + `<text x="${W - r}" y="${H - 4}" text-anchor="end">${n}局</text><g class="tip"></g>`;
+  const tip = el.querySelector('.tip');
+  el.onpointermove = el.onpointerdown = e => {
+    const i = Math.max(1, Math.min(n, Math.round((e.clientX - el.getBoundingClientRect().left - l) / (W - l - r) * n))), left = x(i) > W / 2;
+    tip.innerHTML = `<path d="M${x(i)} ${t}V${H - b}" stroke="#f7f2e4" stroke-dasharray="2 3"/><text x="${x(i) + (left ? -8 : 8)}" y="${t + 12}" text-anchor="${left ? 'end' : 'start'}" style="fill:#f7f2e4;paint-order:stroke;stroke:#072f2d;stroke-width:4px">${i}局目 ${series.map(s => (series.length > 1 ? s.name + ' ' : '') + sign(s.v[i - 1])).join(' / ')}</text>`;
+  };
+  el.onpointerleave = () => { tip.innerHTML = ''; };
+  el.setAttribute('aria-label', label);
+}
+const ci = d => d.lo == null ? '' : `95%信頼区間 ${sign(d.lo, 1)} 〜 ${sign(d.hi, 1)}`;
+const wci = w => w.lo == null ? '' : `${(w.lo * 100).toFixed(0)}–${(w.hi * 100).toFixed(0)}%`;
+function verdict(d, name) {
+  if (d.lo == null) return '';
+  if (d.lo > 0) return `${name}は統計的に有意にプラスです。`;
+  if (d.hi < 0) return `${name}は統計的に有意にマイナスです。`;
+  return `まだ運の範囲内で、${name}がプラスかマイナスかは言えません。`;
+}
+function stats() {
+  let recs = store.list().sort((a, b) => a.at - b.at);
+  const everything = recs.length;
+  if (range !== 'all') recs = recs.slice(-range);
+  if (!recs.length) { app.innerHTML = '<div class="page"><h1>成績</h1><p class="soft">まだ記録がありません。対局すると、累計の収支・和了率・放銃率と、その統計的な確かさがここに出ます。</p><button class="pri" data-tab="home">対局へ</button></div>'; return; }
+  const s = compute(recs), D = s.duel, M = s.matches;
+  const line = (name, w, better) => `<tr><td>${name}</td><td>${pct(w.me.r)}<small>${wci(w.me)}</small></td><td>${pct(w.ai.r)}<small>${wci(w.ai)}</small></td></tr>`;
+  const maxFan = s.fans[0]?.[1] ?? 1;
+  app.innerHTML = `<div class="page"><div class="lead"><div class="row between"><h1>累計 <span class="num ${cls(s.total)}">${sign(s.total)}</span></h1>
+      <div class="seg" style="flex:1 1 250px;max-width:320px">${[['all', '全部'], [100, '直近100'], [30, '直近30']].map(([v, n]) => `<button data-range="${v}" aria-pressed="${String(range) === String(v)}">${n}</button>`).join('')}</div></div>
+      <p>${s.n}局で1局平均 ${sign(s.score.mean, 1)}点。${ci(s.score)}</p><p class="small">${verdict(s.score, 'あなたの収支')}</p>
+      <svg class="chart" id="c1" role="img"></svg></div>
+    <section><h2>同じ牌山でのkdensとの差</h2>${s.agree.hands ? `
+      <p>配牌とツモを揃えて、あなたの席をkdensが打った結果と比べると、1局あたり <b class="num ${cls(D.mean)}">${sign(D.mean, 1)}点</b>。${ci(D)}</p>
+      <p class="small soft">${verdict(D, 'kdensとの差')}${D.n >= 20 && D.need && D.lo <= 0 && D.hi >= 0 ? `今の差が本物なら、確かめるのにあと約${Math.max(1, D.need - D.n).toLocaleString()}局かかります。` : ''}</p>
+      <div class="key"><span><i style="background:var(--me)"></i>あなた</span><span><i style="background:var(--ai)"></i>あなたの席をkdensが打った場合</span></div>
+      <svg class="chart" id="c2" role="img"></svg><p class="small soft">検討済み${s.agree.hands}局が対象です。</p>` : '<p class="soft">牌譜を検討すると表示されます。</p>'}</section>
+    <section><h2>打ち筋の比較</h2><table><thead><tr><th>項目</th><th>あなた</th><th>対戦したkdens</th></tr></thead><tbody>
+      ${line('和了率', s.win)}${line('うちツモ', s.tsumo)}${line('放銃率', s.dealin)}
+      <tr><td>平均和了番数</td><td>${s.winFan.me?.toFixed(1) ?? '–'}</td><td>${s.winFan.ai?.toFixed(1) ?? '–'}</td></tr>
+      <tr><td>平均放銃番数</td><td>${s.loss?.toFixed(1) ?? '–'}</td><td>–</td></tr>
+      <tr><td>流局率</td><td colspan="2">${pct(s.draw.r)}</td></tr></tbody></table><p class="small soft">小さい字は95%信頼区間。kdensは3人の平均です。1局の点数の標準偏差は${s.score.sd?.toFixed(1) ?? '–'}点です。</p></section>
+    <section><h2>kdensとの一致率</h2>${s.agree.n ? `<div class="figs"><div><b>${pct(s.agree.rate.r)}</b><span>全体 ${s.agree.n}手</span></div><div><b>${pct(s.agree.kinds.play[1] ? s.agree.kinds.play[0] / s.agree.kinds.play[1] : null)}</b><span>打牌など自分の番</span></div><div><b>${pct(s.agree.kinds.claim[1] ? s.agree.kinds.claim[0] / s.agree.kinds.claim[1] : null)}</b><span>鳴き・ロンの判断</span></div></div>
+      <p class="small soft">大差の手(kdensの本命の1割未満しか選ばれない手)は1局あたり${(s.agree.far / s.agree.hands).toFixed(1)}回。${trend(s.agree.trend)}</p>` : '<p class="soft">牌譜を検討すると表示されます。</p>'}</section>
+    ${M.n ? `<section><h2>順位(4局戦・16局戦)</h2><p>${M.n}戦 平均${M.rank.toFixed(2)}位・平均標準点${M.tp.toFixed(2)}</p>${M.ranks.map((k, i) => `<div class="hb"><span>${i + 1}位</span><span class="track"><i style="left:0;width:${k / M.n * 100}%"></i></span><em>${k}回</em></div>`).join('')}<p class="small soft">標準点は1位から4-2-1-0。実力が同じなら平均1.75点です。</p></section>` : ''}
+    <section><h2>自風ごとの平均点</h2><table><thead><tr><th>自風</th><th>局数</th><th>平均</th><th>95%信頼区間</th></tr></thead><tbody>${s.seats.map((d, i) => `<tr><td>${WIND[i]}</td><td>${d.n}</td><td>${sign(d.mean, 1)}</td><td>${d.lo == null ? '–' : `${sign(d.lo, 0)} 〜 ${sign(d.hi, 0)}`}</td></tr>`).join('')}</tbody></table></section>
+    <section><h2>よく和了る役</h2>${s.wins ? `<p class="small soft">${s.wins}回の和了のうち、その役が付いた回数(2番以上)</p>${s.fans.filter(([id]) => FAN_PT[id] >= 2).slice(0, 12).map(([id, k]) => `<div class="hb"><span>${FAN_JP[id]}</span><span class="track"><i style="left:0;width:${k / maxFan * 100}%"></i></span><em>${k}回</em></div>`).join('')}` : '<p class="soft">まだ和了がありません。</p>'}</section></div>`;
+  const draw = () => { const a = $('#c1'), b = $('#c2'); if (a) lineChart(a, [{ v: s.curve, c: '#ff9a63', name: '累計' }], '累計点の推移'); if (b) lineChart(b, [{ v: D.me, c: '#e8743b', name: 'あなた' }, { v: D.ai, c: '#3f94e0', name: 'kdens' }], '同じ牌山での累計点の比較'); };
+  stats.ro?.disconnect(); stats.ro = new ResizeObserver(draw); stats.ro.observe($('#c1')); draw();
+}
+function trend(t) {
+  const x = t.filter(v => v != null);
+  if (x.length < 20) return '';
+  const m = a => a.reduce((p, q) => p + q, 0) / a.length, h = Math.floor(x.length / 2);
+  return `前半${pct(m(x.slice(0, h)))} → 後半${pct(m(x.slice(h)))}。`;
+}
+
+// ---------- settings / data ----------
+function data() {
+  const o = (k, n) => `<label class="opt"><span>${n}</span><input type="checkbox" id="cfg-${k}" data-cfg="${k}" ${cfg[k] ? 'checked' : ''}></label>`;
+  const cloud = { none: 'この端末のブラウザにだけ保存しています。', connecting: 'クラウドに接続しています…', ok: store.dirty.size ? `クラウドへ送信中(残り${store.dirty.size}件)` : 'この端末とクラウドの両方に保存済みです。', error: `クラウドに保存できていません(${esc(store.cloudError)})。端末には残っています。` }[store.cloud];
+  app.innerHTML = `<div class="page"><h1>設定</h1>
+    <section><h2>対局</h2>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '向聴数・待ち・番数を表示')}${o('auto', '終局後に自動で検討')}${o('onetap', '1回のタップで打牌')}${o('index', '牌に数字を表示')}
+      <label class="opt"><span>進行の速さ</span><select id="cfg-speed">${[[80, '速い'], [200, 'ふつう'], [700, 'ゆっくり']].map(([v, n]) => `<option value="${v}" ${cfg.speed == v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></section>
+    <section><h2>記録</h2><p>${store.list().length}局。${cloud}</p>${store.localError ? `<p class="small">端末に保存できません: ${esc(store.localError)}</p>` : ''}
+      <div class="btns"><button data-do="export">すべて書き出す</button><button data-do="import">読み込む</button>${store.cloud === 'error' ? '<button data-do="sync">クラウドに再接続</button>' : ''}</div><input type="file" id="file" accept=".json,application/json" hidden></section>
+    <section><h2>リセット</h2><div class="btns"><button data-do="reset">牌譜と成績をすべて消す</button><button data-do="resetcfg">設定を初期状態に戻す</button></div></section>
+    <section><h2>AI</h2><div class="aistat">${aiStatus()}</div>
+      <p class="small soft">kdens3は、IJCAI 2026麻雀AI大会に出場した3モデルの平均で打つAIです(<a href="https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026">公開モデル</a>、MIT)。軽量化せず、そのままこの端末で動かしています。算番は<a href="https://github.com/ailab-pku/PyMahjongGB">PyMahjongGB</a>と同じ計算部品です。</p>
+      <p class="small soft">検討の数字は「kdensがその手を選ぶ割合」で、勝率や期待値ではありません。</p></section></div>`;
+}
+async function saveFile(name, obj) {
+  const text = JSON.stringify(obj);
+  try {
+    if (self.claude?.use) {
+      const d = await claude.use('downloads');
+      if (d) { await d.save({ filename: name, data: text }); return toast('書き出しました'); }
+      await navigator.clipboard.writeText(text); return toast('JSONをコピーしました');
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { toast('書き出せませんでした'); }
+}
+/** Imported hands are replayed and rebuilt from walls + moves, so a damaged or edited file cannot get in. */
+async function importFile(f) {
+  let ok = 0, bad = 0;
+  try {
+    const j = JSON.parse(await f.text());
+    for (const r of Array.isArray(j.hands) ? j.hands : []) {
+      try {
+        if (!/^[\w-]{3,60}$/.test(r.id) || !/^[\w-]{3,40}$/.test(r.match) || ![0, 1, 2, 3].includes(r.seat) || ![0, 1, 2, 3].includes(r.quan) || ![1, 4, 16].includes(r.len) || !/^[A-Za-h]{136}$/.test(r.walls) || !Number.isInteger(r.no) || !Number.isFinite(r.at)) throw 0;
+        const w = unpackWalls(r.walls);
+        if (w.flat().sort((a, b) => a - b).some((t, i) => t !== i >> 2)) throw 0;
+        const h = new Hand(rules, { quan: r.quan, walls: w });
+        for (let i = 0; h.phase !== 'end';) { const c = {}; for (const p of h.deciders()) c[p] = r.moves[i++]; h.step(c); }
+        if (store.recs.has(r.id) && !store.recs.get(r.id).del) continue;
+        await store.save({ id: r.id, match: r.match, no: r.no, len: r.len, at: r.at, quan: r.quan, seat: r.seat, walls: r.walls, moves: h.moves, result: clean(h.result), ...(store.recs.has(r.id) ? { v: (store.recs.get(r.id).v || 0) + 1 } : {}) });
+        ok++;
+      } catch { bad++; }
+    }
+    toast(`${ok}局を読み込みました${bad ? `(${bad}局は不正なため除外)` : ''}`);
+  } catch { toast('このファイルは読み込めません'); }
+}
+
+// ---------- events ----------
+const DO = {
+  start() { if (G && G.hand && !G.hand.saved && !DO.start.sure) { DO.start.sure = true; setTimeout(() => { DO.start.sure = false; }, 4000); return toast('途中の局は記録されません。もう一度押すと新しく始めます'); } DO.start.sure = false; ai.load(); newGame(); },
+  resume() { ai.load(); openHand(); },
+  retry() { closeSheet(); ai.load().then(() => openHand(), () => openHand()); },
+  loadai() { ai.load(); },
+  leave() { T = null; go('home'); },
+  next() { closeSheet(); G.no++; newHand(); },
+  end() { G = null; T = null; ls.set('game', null); go('home'); },
+  reviewnow() { const r = store.recs.get(G.hand.saved); if (r) openReview(r); },
+  nocall() { T.nocall = !T.nocall; drawTable(); },
+  menu() { sheet(`<h2>メニュー</h2><div class="btns"><button data-do="help">番数表</button><button data-do="turn">${document.body.classList.contains('land') ? '縦画面にする' : '横画面にする'}</button>${document.fullscreenEnabled ? `<button data-do="full">${document.fullscreenElement ? '全画面をやめる' : '全画面にする'}</button>` : ''}<button data-do="leave">中断して戻る</button><button class="pri" data-do="close">対局に戻る</button></div><p class="small soft">中断しても、続きから打てます。</p>`); },
+  turn() { const land = document.body.classList.contains('land'); if (land && innerWidth > innerHeight) return toast('端末を縦に持つと縦画面になります'); if (!land && innerWidth >= innerHeight) return; cfg.land = !land; ls.set('cfg', cfg); closeSheet(); refresh(); },
+  full() { closeSheet(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('このブラウザでは全画面にできません')); },
+  reset() {
+    const n = store.list().length;
+    sheet(`<h2>牌譜と成績をすべて消しますか</h2><p>${n}局の牌譜、成績、検討結果${G ? 'と、途中の対局' : ''}を消します。${store.cloud === 'none' ? '' : 'クラウドに保存した分も消えます。'}元に戻せません。</p>
+      ${n ? '<p class="small soft">残しておきたい場合は、先に「すべて書き出す」で保存してください。あとで読み込めます。</p>' : ''}<div class="btns"><button class="pri" data-do="resetyes">すべて消す</button>${n ? '<button data-do="export">すべて書き出す</button>' : ''}<button data-do="close">やめる</button></div>`);
+  },
+  async resetyes() {
+    $('#sheet [data-do=resetyes]').disabled = true;
+    await store.clear(); G = null; T = null; R = null; ls.set('game', null);
+    go('data'); toast(store.localError ? '端末の記録を消せませんでした' : store.cloud === 'error' ? '端末の記録を消しました。クラウドの分は、次に接続できたときに消えます' : 'すべて消しました');
+  },
+  resetcfg() { sheet('<h2>設定を初期状態に戻しますか</h2><p>牌譜と成績は消えません。</p><div class="btns"><button class="pri" data-do="resetcfgyes">設定を戻す</button><button data-do="close">やめる</button></div>'); },
+  resetcfgyes() { for (const k in cfg) delete cfg[k]; Object.assign(cfg, DEFAULTS); ls.set('cfg', null); makeSheet(cfg.index); go('data'); toast('設定を戻しました'); },
+  help: fanTable, close: closeSheet,
+  back() { const b = R.back; R = null; if (b === 'table' && T) { go('table'); resultSheet(); } else go('records'); },
+  reopen() { R.open = !R.open; drawReview(); },
+  fansheet() { const h = stateAt(R.k), me = R.rec.seat; sheet(resultBody(h.result, h, me) + pts([0, 1, 2, 3].map(j => h.result.scores[(me + j) % 4])) + '<button data-do="close">閉じる</button>'); },
+  recmenu() { sheet('<h2>この牌譜</h2><div class="btns"><button data-do="exportone">書き出す</button><button data-do="del">削除する</button><button data-do="close">閉じる</button></div>'); },
+  exportone() { saveFile(`kdens-${R.rec.id}.json`, { app: 'kdens-mcr', v: 1, hands: [R.rec] }); closeSheet(); },
+  del() { sheet('<h2>この牌譜を削除しますか</h2><p>成績からも除かれ、元に戻せません。</p><div class="btns"><button data-do="delyes">削除する</button><button data-do="close">やめる</button></div>'); },
+  async delyes() { const r = R.rec; R = null; await store.remove(r); go('records'); toast('削除しました'); },
+  more() { shown += 20; records(); },
+  async allreview() { const l = store.list().filter(r => !r.an).sort((a, b) => b.at - a.at); toast(`${l.length}局を検討します`); for (const r of l) { if (store.recs.get(r.id)?.del) continue; const p = review(r); if (view === 'records') records(); try { await p; } catch { toast('検討を中断しました'); break; } } if (view === 'records') records(); },
+  export() { saveFile(`kdens-${new Date().toLocaleDateString('sv-SE')}.json`, { app: 'kdens-mcr', v: 1, hands: store.list() }); },
+  import() { $('#file').click(); },
+  sync() { store.sync(); },
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.do) DO[d.do]();
+  else if (d.tab) go(d.tab);
+  else if (d.act != null) act(+d.act);
+  else if (d.tile != null) tapTile(+d.tile, +d.i);
+  else if (d.len) { cfg.len = +d.len; ls.set('cfg', cfg); home(); }
+  else if (d.rec) openReview(store.recs.get(d.rec));
+  else if (d.range) { range = d.range === 'all' ? 'all' : +d.range; stats(); }
+  else if (d.step) { R.k = Math.max(0, Math.min(R.steps.length, R.k + +d.step)); drawReviewState(); }
+  else if (d.jump) jump(+d.jump);
+  else if (d.line) { R.line = d.line; R.k = 0; build(); drawReview(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id !== 'seek') return;
+  R.k = +e.target.value;
+  drawReview.raf ??= requestAnimationFrame(() => { drawReview.raf = null; if (view === 'review') drawReviewState(); });
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.cfg) cfg[t.dataset.cfg] = t.checked;
+  else if (t.id === 'cfg-speed') cfg.speed = +t.value;
+  else if (t.id === 'file') { if (t.files[0]) importFile(t.files[0]); t.value = ''; return; } else return;
+  ls.set('cfg', cfg); if (t.dataset.cfg === 'index') makeSheet(cfg.index);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('#sheet [data-do=close]')) closeSheet();
+  if (view === 'review' && e.target.id !== 'seek' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { R.k = Math.max(0, Math.min(R.steps.length, R.k + (e.key === 'ArrowRight' ? 1 : -1))); drawReviewState(); }
+});
+
+try {
+  const art = makeSheet(cfg.index);
+  rules = await Rules.load(await (await fetch(new URL('../mcr.wasm', import.meta.url))).arrayBuffer());
+  await Promise.all([store.open(), art]);
+  ai.load();
+  let v = 'home'; try { v = sessionStorage.getItem('view') || 'home'; } catch { /* ok */ }
+  if (G && v === 'table') openHand(); else go(TABS.includes(v) ? v : 'home');
+} catch (e) {
+  app.innerHTML = `<p class="boot">起動できませんでした。<br>${esc(e.message)}<br><br>iOS 16.4以降のSafari、または新しいChromeで開いてください。</p>`;
+}
