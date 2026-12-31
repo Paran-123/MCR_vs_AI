@@ -19,7 +19,7 @@ const ls = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const DEFAULTS = { len: 4, land: matchMedia('(pointer:coarse)').matches, speed: 200, assist: true, index: true, onetap: false, auto: true };
+const DEFAULTS = { len: 4, land: matchMedia('(pointer:coarse)').matches, speed: 200, assist: true, numbers: false, onetap: false, auto: true };
 const cfg = { ...DEFAULTS, ...ls.get('cfg', {}) };
 if (![80, 200, 700].includes(cfg.speed)) cfg.speed = 200;
 let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting = null, sel = null, range = 'all', shown = 20;
@@ -501,7 +501,7 @@ function data() {
   const o = (k, n) => `<label class="opt"><span>${n}</span><input type="checkbox" id="cfg-${k}" data-cfg="${k}" ${cfg[k] ? 'checked' : ''}></label>`;
   const cloud = { none: 'この端末のブラウザにだけ保存しています。', connecting: 'クラウドに接続しています…', ok: store.dirty.size ? `クラウドへ送信中(残り${store.dirty.size}件)` : 'この端末とクラウドの両方に保存済みです。', error: `クラウドに保存できていません(${esc(store.cloudError)})。端末には残っています。` }[store.cloud];
   app.innerHTML = `<div class="page"><h1>設定</h1>
-    <section><h2>対局</h2>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '向聴数・待ち・番数を表示')}${o('auto', '終局後に自動で検討')}${o('onetap', '1回のタップで打牌')}${o('index', '牌に数字を表示')}
+    <section><h2>対局</h2>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '向聴数・待ち・番数を表示')}${o('auto', '終局後に自動で検討')}${o('onetap', '1回のタップで打牌')}${o('numbers', '牌の隅に数字を表示')}
       <label class="opt"><span>進行の速さ</span><select id="cfg-speed">${[[80, '速い'], [200, 'ふつう'], [700, 'ゆっくり']].map(([v, n]) => `<option value="${v}" ${cfg.speed == v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></section>
     <section><h2>記録</h2><p>${store.list().length}局。${cloud}</p>${store.localError ? `<p class="small">端末に保存できません: ${esc(store.localError)}</p>` : ''}
       <div class="btns"><button data-do="export">すべて書き出す</button><button data-do="import">読み込む</button>${store.cloud === 'error' ? '<button data-do="sync">クラウドに再接続</button>' : ''}</div><input type="file" id="file" accept=".json,application/json" hidden></section>
@@ -568,7 +568,7 @@ const DO = {
     go('data'); toast(store.localError ? '端末の記録を消せませんでした' : store.cloud === 'error' ? '端末の記録を消しました。クラウドの分は、次に接続できたときに消えます' : 'すべて消しました');
   },
   resetcfg() { sheet('<h2>設定を初期状態に戻しますか</h2><p>牌譜と成績は消えません。</p><div class="btns"><button class="pri" data-do="resetcfgyes">設定を戻す</button><button data-do="close">やめる</button></div>'); },
-  resetcfgyes() { for (const k in cfg) delete cfg[k]; Object.assign(cfg, DEFAULTS); ls.set('cfg', null); makeSheet(cfg.index); go('data'); toast('設定を戻しました'); },
+  resetcfgyes() { for (const k in cfg) delete cfg[k]; Object.assign(cfg, DEFAULTS); ls.set('cfg', null); makeSheet(cfg.numbers); go('data'); toast('設定を戻しました'); },
   help: fanTable, close: closeSheet,
   back() { const b = R.back; R = null; if (b === 'table' && T) { go('table'); resultSheet(); } else go('records'); },
   reopen() { R.open = !R.open; drawReview(); },
@@ -607,7 +607,7 @@ document.addEventListener('change', e => {
   if (t.dataset.cfg) cfg[t.dataset.cfg] = t.checked;
   else if (t.id === 'cfg-speed') cfg.speed = +t.value;
   else if (t.id === 'file') { if (t.files[0]) importFile(t.files[0]); t.value = ''; return; } else return;
-  ls.set('cfg', cfg); if (t.dataset.cfg === 'index') makeSheet(cfg.index);
+  ls.set('cfg', cfg); if (t.dataset.cfg === 'numbers') makeSheet(cfg.numbers);
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#sheet [data-do=close]')) closeSheet();
@@ -615,7 +615,7 @@ document.addEventListener('keydown', e => {
 });
 
 try {
-  const art = makeSheet(cfg.index);
+  const art = makeSheet(cfg.numbers);
   rules = await Rules.load(await (await fetch(new URL('../mcr.wasm', import.meta.url))).arrayBuffer());
   await Promise.all([store.open(), art]);
   ai.load();
