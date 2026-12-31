@@ -508,19 +508,20 @@ function strength(s) {
   return `<section><h2>あなたとkdens、どちらが強いか</h2><p class="big">${LEVEL[e.level]}</p>
     ${e.level === 'none' ? `<p class="soft">20局から判定します(いま${e.n}局)。</p>` : `<p>あなたの方が強い確率 <b class="num">${e.p > 0.999 ? '99.9%以上' : e.p < 0.001 ? '0.1%未満' : (e.p * 100).toFixed(1) + '%'}</b></p>
     <div class="odds" aria-hidden="true"><i style="flex:${e.p}"></i><i class="ai" style="flex:${1 - e.p}"></i></div><div class="row between small soft"><span>あなた</span><span>kdens</span></div>
-    <p>1局あたりの実力差は <b class="num ${cls(e.mean)}">${sign(e.mean, 1)}点</b>。${ci(e)}</p>
+    <p>1局あたりの実力差の推定 <b class="num ${cls(e.mean)}">${sign(e.mean, 1)}点</b>。95%の範囲 ${sign(e.lo, 1)} 〜 ${sign(e.hi, 1)}</p>
     <div class="range" role="img" aria-label="${ci(e)}"><i class="zero"></i><i class="ci" style="left:${at(e.lo)}%;width:${at(e.hi) - at(e.lo)}%"></i><i class="dot" style="left:${at(e.mean)}%"></i></div><div class="row between small soft"><span>← kdensが強い</span><span>0</span><span>あなたが強い →</span></div>
     ${left > 0 ? `<p class="small">今の差が本物なら、はっきりするまであと約${left > 20000 ? '2万局以上' : left.toLocaleString() + '局'}です。</p>` : ''}
-    <p class="small soft">${e.luck ? `同じ牌でkdensが打った点数を使い、配牌とツモの運を差し引いています(検討済み${e.n}局、ばらつき${Math.round(e.saved * 100)}%減)。` : '点数だけからの判定です。牌譜を検討すると、配牌とツモの運を差し引いて早く判定できます。'}確率97.5%以上で「強いと言えます」、95%区間が±2点に収まれば「互角」とします。</p>`}
+    <p class="small soft">${e.luck ? `同じ牌でkdensが打った点数を使い、配牌とツモの運を差し引いています(検討済み${e.n}局、ばらつき${Math.round(e.saved * 100)}%減)。` : '点数だけからの判定です。牌譜を検討すると、配牌とツモの運を差し引いて早く判定できます。'}確率99%以上で「強いと言えます」、95%の範囲が±2点に収まれば「互角」とします。</p><p class="small soft">実際の平均${e.luck ? '(運を差し引いた後)' : ''}は${sign(e.raw, 1)}点ですが、大会のAIどうしの実力差は、ふつう大きくても1局数点です。少ない局数の大きな差は運の分が多いと見て、控えめに推定しています。</p>`}
     <table><thead><tr><th>4人の中の割合</th><th>あなた</th><th>互角なら</th><th>判定</th></tr></thead><tbody>${share('全和了のうち', s.share.win, true)}${share('全放銃のうち', s.share.lose, false)}</tbody></table></section>`;
 }
 function fanSection(s) {
-  const list = s.fans.filter(f => FAN_PT[f.id] >= fanMin).sort((a, b) => (b.me + b.ai / 3) - (a.me + a.ai / 3)), k = list.length;
-  const top = Math.max(...list.map(f => Math.max(f.me, f.ai / 3) / s.n), 1e-9), bar = (v, c) => `<span class="fb"><i class="${c}" style="width:${v / top * 100}%"></i></span>`;
-  return `<section id="fans"><h2>役ごとの和了率</h2>
+  const mine = f => s.wins ? f.me / s.wins : 0, its = f => s.aiWins ? f.ai / s.aiWins : 0;
+  const list = s.fans.filter(f => FAN_PT[f.id] >= fanMin).sort((a, b) => mine(b) + its(b) - mine(a) - its(a)), k = list.length;
+  const top = Math.max(...list.map(f => Math.max(mine(f), its(f))), 1e-9), bar = (v, c) => `<span class="fb"><i class="${c}" style="width:${v / top * 100}%"></i></span>`;
+  return `<section id="fans"><h2>和了したときの役の割合</h2>
     <div class="seg">${[[6, '6番以上'], [2, '2番以上'], [1, 'すべて']].map(([v, n]) => `<button data-fan="${v}" aria-pressed="${fanMin === v}">${n}</button>`).join('')}</div>
-    ${k ? `<div class="fr head"><span>役</span><span>あなた</span><span>kdens</span></div>${list.map((f, i) => `<div class="fr" ${i < 12 || fanAll ? '' : 'hidden'}><span>${FAN_JP[f.id]}<small>${FAN_PT[f.id]}番</small>${f.p * k < 0.05 ? `<small class="sig">${f.me / (f.me + f.ai) > 0.25 ? 'あなたが多い' : 'kdensが多い'}</small>` : ''}</span><span>${pct(f.me / s.n)}<small>${f.me}回</small>${bar(f.me / s.n, '')}</span><span>${pct(f.ai / 3 / s.n)}<small>${f.ai}回</small>${bar(f.ai / 3 / s.n, 'ai')}</span></div>`).join('')}${k > 12 && !fanAll ? `<button data-do="fanall">残り${k - 12}役も表示</button>` : ''}
-    <p class="small soft">1人が1局でその役を和了る割合です(${s.n}局)。kdensの回数は3人の合計、率は1人あたり。「多い」の印は、役の数だけ比べていることを考えても偶然とは言いにくい差に付きます。</p>` : '<p class="soft">まだ和了がありません。</p>'}</section>`;
+    ${k ? `<div class="fr head"><span>役</span><span>あなた<small>${s.wins}和了</small></span><span>kdens<small>${s.aiWins}和了</small></span></div>${list.map((f, i) => `<div class="fr" ${i < 12 || fanAll ? '' : 'hidden'}><span>${FAN_JP[f.id]}<small>${FAN_PT[f.id]}番</small>${f.p * k < 0.05 ? `<small class="sig">${mine(f) > its(f) ? 'あなたが多い' : 'kdensが多い'}</small>` : ''}</span><span>${s.wins ? pct(mine(f)) : '–'}<small>${f.me}回</small>${bar(mine(f), '')}</span><span>${s.aiWins ? pct(its(f)) : '–'}<small>${f.ai}回</small>${bar(its(f), 'ai')}</span></div>`).join('')}${k > 12 && !fanAll ? `<button data-do="fanall">残り${k - 12}役も表示</button>` : ''}
+    <p class="small soft">全和了のうち、その役が付いた割合です。kdensは3人の和了の合計で計算します。1回の和了に複数の役が付くので、足すと100%を超えます。「多い」の印は、役の数だけ比べていることを考えても偶然とは言いにくい差に付きます。</p>` : '<p class="soft">まだ和了がありません。</p>'}</section>`;
 }
 function stats() {
   let recs = store.list().sort((a, b) => a.at - b.at);
