@@ -1,7 +1,7 @@
 // The finer comparisons of the statistics page: you against the three kdens at your table.
-import { describe, wilson, facts, tP, binomP } from './stats.js?v=87b2cca5';
-import { riskOf } from './analysis.js?v=87b2cca5';
-import { decode, A } from './engine.js?v=87b2cca5';
+import { describe, wilson, facts, tP, binomP } from './stats.js?v=b58a68ab';
+import { riskOf, winOf } from './analysis.js?v=b58a68ab';
+import { decode, A } from './engine.js?v=b58a68ab';
 
 const ron = r => r.type === 'ron', lose = (r, s) => ron(r) && r.from === s;
 /** Name, kind (r rate, m mean), which way is good (1, -1, 0 neither), decimals, and [amount, out of] for one seat of one hand. */
@@ -102,8 +102,9 @@ export function luck(hs) {
   const deal = describe(an.map(h => h.an.shadow.result.scores[h.seat])), t = deal.sd ? deal.mean / (deal.sd / Math.sqrt(deal.n)) : 0, half = deal.sd ? tP(t, deal.n - 1) / 2 : 0.5;
   const tally = () => ({ n: 0, e: 0, v: 0, k: 0 }), add = (o, e, v, k) => { o.n++; o.e += e; o.v += v; o.k += +k; }, win = tally(), hit = tally();
   for (const h of an) {
-    const mid = h.an.d.filter(x => x.o)[5];                                            // your 6th own turn
-    if (mid) add(win, mid.o[0], mid.o[0] * (1 - mid.o[0]), h.result.winner === h.seat);
+    // From your 6th own turn: the first discard you made.  Reviews from before version 3 only have the chance for the turn as a whole.
+    const mid = h.an.d.filter(x => x.o || x.w).slice(5).find(x => x.o || (x.a >= A.PLAY && x.a < A.CHI)), chance = mid && (mid.o ? mid.o[0] : winOf(mid, mid.a - A.PLAY));
+    if (mid) add(win, chance, chance * (1 - chance), h.result.winner === h.seat);
     if (h.an.v >= 2) { let e = 0, v = 0; for (const x of h.an.d) if (x.r && x.a >= A.PLAY && x.a < A.CHI) { const p = riskOf(x, x.a - A.PLAY); e += p; v += p * (1 - p); } add(hit, e, v, lose(h.result, h.seat)); }
   }
   const z = o => ({ ...o, z: o.v ? (o.k - o.e) / Math.sqrt(o.v) : 0 });
@@ -119,7 +120,7 @@ export function choices(hs) {
     if (h.an) for (const x of h.an.d) {
       const best = x.t[0][0], k = kind(best), m = kind(x.a), same = x.a === best;
       if (k === 'hu') { win.n++; if (m !== 'hu') win.missed++; }
-      if (x.o || (k !== 'pass' && k !== 'call' && m !== 'pass' && m !== 'call' && !x.t.some(([a]) => a === 0))) {
+      if (x.w || x.o || (k !== 'pass' && k !== 'call' && m !== 'pass' && m !== 'call' && !x.t.some(([a]) => a === 0))) {
         const g = phase[turn < 5 ? 0 : turn < 10 ? 1 : 2]; turn++;
         g.n++; if (same) g.same++; if (x.p < x.t[0][1] * 0.1) g.far++;
       } else if (k !== 'hu' && m !== 'hu') {

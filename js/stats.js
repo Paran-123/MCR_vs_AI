@@ -1,6 +1,6 @@
 // Pure statistics over saved hands. A hand record's scores are indexed by seat wind; rec.seat is the player.
-import { summary, danger } from './analysis.js?v=87b2cca5';
-import { replay } from './engine.js?v=87b2cca5';
+import { summary } from './analysis.js?v=b58a68ab';
+import { replay } from './engine.js?v=b58a68ab';
 
 export function describe(xs) {
   const n = xs.length;
@@ -175,7 +175,6 @@ export function compute(recs) {
     fans: [...fans].map(([id, [me, ai]]) => ({ id, me, ai, p: fisherP(me, wins.length, ai, aiWins.length) })), wins: wins.length, aiWins: aiWins.length,
     bands: BANDS.map(([a, b], i) => ({ a, b, me: band(wins)[i], ai: band(aiWins)[i] })),
     edge: edge(hs), share: { win: { ...wilson(wins.length, wins.length + aiWins.length), p: binomP(wins.length, wins.length + aiWins.length, 0.25) }, lose: { ...wilson(lost.length, rons), p: binomP(lost.length, rons, 0.25) } },
-    risk: hs.reduce((t, h) => { if (h.an?.v >= 2) { const x = danger(h.an); t.n++; t.me += x.me; t.ai += x.ai; if (h.result.type === 'ron' && h.result.from === h.seat) t.hit++; } return t; }, { n: 0, me: 0, ai: 0, hit: 0 }),
     duel: { ...D,
       me: an.map(h => me += h.result.scores[h.seat]), ai: an.map(h => sh += h.an.shadow.result.scores[h.seat]) },
     agree: { hands: an.length, n: sums.reduce((a, s) => a + s.n, 0), rate: wilson(sums.reduce((a, s) => a + s.match, 0), sums.reduce((a, s) => a + s.n, 0)),

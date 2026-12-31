@@ -111,17 +111,23 @@ export class Hand {
 
   /** kdens' observation is refreshed only when that player's own hand changes; between those moments it is stale
    *  by design (the network was trained and deployed that way), so the refresh points matter. */
-  see(p) {
-    const o = this.obs[p];
+  see(p) { this.look(p, this.obs[p], this.hands[p], null); }
+  /** A copy to try things on. */
+  fork() { const { rules, ...rest } = this; return Object.assign(Object.create(Hand.prototype), structuredClone(rest), { rules }); }
+  /** What p would see with this hand and one more discard. */
+  seeAs(p, hand, cut) { const o = this.obs[p].slice(); this.look(p, o, hand, cut); return o; }
+  look(p, o, hand, cut) {
     o.fill(0, 72);
     const plane = (base, tiles) => {
       const c = new Uint8Array(34);
       for (const t of tiles) o[(base + c[t]++) * 36 + t] = 1;
     };
-    plane(2, this.hands[p]);
+    plane(2, hand);
     for (let i = 0; i < 4; i++) {
       const q = (p + i) % 4;
-      plane(6 + 4 * i, this.rivers[q].map(d => d.tile));
+      const river = this.rivers[q].map(d => d.tile);
+      if (cut != null && !i) river.push(cut);
+      plane(6 + 4 * i, river);
       const m = [];
       for (const k of this.packs[q]) {
         if (k.hidden && i) continue;
