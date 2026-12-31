@@ -3,6 +3,12 @@ Source: https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026 (champion/kdens
 Author: Dannibal on Hugging Face. Released there under "license: mit"; the source gives no copyright line of its own.
 Changes: the arrays were written one after another into a raw file. The values are unchanged.
 
+Deal-in model (weights/dealin.bin)
+Source: the same repository (ckpt/dealin_pc_v2/dealin_pc_v2_s0.pt), same author, same "license: mit".
+Changes: converted from 32-bit to 16-bit floats and written into a raw file.
+
+The MIT License below applies to all four files.
+
 MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
