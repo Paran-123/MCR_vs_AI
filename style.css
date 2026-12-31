@@ -29,6 +29,7 @@ button.quiet{background:none;color:var(--soft)}
 .t.side{width:calc(var(--w,24px)*4/3);height:var(--w,24px);align-self:flex-end;background:none}
 .t.side .t{position:absolute;left:0;top:100%;transform-origin:0 0;transform:rotate(-90deg)}
 .t.tg::after,.hand.off button .t::after{content:"";position:absolute;inset:1.5% 1.5% 4%;border-radius:13%/10%;background:#0a1c1b2b}
+.t.tg::after{background:#0a1c1b48}
 .tiles{display:flex;flex-wrap:wrap;gap:1px}
 .meld{display:inline-flex;align-items:flex-end;margin-right:5px}
 
