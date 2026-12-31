@@ -1,11 +1,11 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=46e04f06';
-import { AI, Risk } from './ai.js?v=46e04f06';
-import { Store } from './store.js?v=46e04f06';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, Outcome, complete, unseen } from './analysis.js?v=46e04f06';
-import { compute, matches, describe, wilson } from './stats.js?v=46e04f06';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=46e04f06';
-import { REF } from './ref.js?v=46e04f06';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=46e04f06';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=c0cd44be';
+import { AI, Risk } from './ai.js?v=c0cd44be';
+import { Store } from './store.js?v=c0cd44be';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, Outcome, complete, unseen } from './analysis.js?v=c0cd44be';
+import { compute, matches, describe, wilson } from './stats.js?v=c0cd44be';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=c0cd44be';
+import { REF } from './ref.js?v=c0cd44be';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=c0cd44be';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -30,7 +30,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = '46e04f06';   // set by tools/build_site.sh
+const VERSION = 'c0cd44be';   // set by tools/build_site.sh
 let outcomeNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -409,10 +409,11 @@ async function openReview(rec, at) {
 }
 function build() {
   const rec = R.rec, moves = R.line === 'real' ? rec.moves : rec.an.shadow.moves, h = new Hand(rules, { quan: rec.quan, walls: unpackWalls(rec.walls) });
-  R.steps = []; R.fixed = null; R.need = needs(h, rec.seat);
+  R.steps = []; R.mine = []; R.fixed = null;                          // mine: the steps where your seat had a choice
+  R.need = needs(h, rec.seat);
   // The board keeps one size through the whole hand: the most each seat ever needs.
   const seen = () => needs(h, rec.seat).forEach((n, j) => { const m = R.need[j]; m.d = Math.max(m.d, n.d); m.c = Math.max(m.c, n.c); if (n.m.length >= m.m.length) m.m = n.m; });
-  for (let i = 0; h.phase !== 'end' && i < moves.length;) { const c = {}; for (const p of h.deciders()) c[p] = moves[i++]; R.steps.push(c); h.step(c); seen(); }
+  for (let i = 0; h.phase !== 'end' && i < moves.length;) { if (h.deciders().includes(rec.seat) && h.options[rec.seat].length > 1) R.mine.push(R.steps.length); const c = {}; for (const p of h.deciders()) c[p] = moves[i++]; R.steps.push(c); h.step(c); seen(); }
   R.k = Math.min(R.k, R.steps.length);
 }
 function stateAt(k) {
@@ -442,7 +443,7 @@ function opinion(h) {
   if (line !== 'real') return '<p class="soft">あなたの席もkdensが打った場合の進行です。</p>';
   if (!rec.an) return `<p>kdensが検討しています…</p>${progress(rec)}<p class="small soft">この間も牌譜は再生できます。</p>`;
   const x = rec.an.d.find(d => d.k === k);
-  if (!x) return `<p class="soft">${h.phase === 'self' && h.turn !== me ? WHO[(h.turn - me + 4) % 4] + 'の番です。' : 'あなたの選択はありません。'}「前/次のズレ」で、kdensと違う手に飛べます。</p>`;
+  if (!x) return `<p class="soft">${h.phase === 'self' && h.turn !== me ? WHO[(h.turn - me + 4) % 4] + 'の番です。' : 'あなたの選択はありません。'}「次の判断」で自分の次の選択に、「次のズレ」でkdensと違う手に飛べます。</p>`;
   const list = x.t.slice(0, F.land ? 4 : 5).filter(([, p], i) => i < 3 || p >= 0.005), top = list[0][1];
   if (!list.some(([a]) => a === x.a)) { if (F.land) list.length = Math.min(3, list.length); list.push([x.a, x.p]); }
   const g = grade(x);
@@ -467,9 +468,15 @@ function drawReview() {
     ${R.rec.an ? `<div class="seg"><button data-line="real" aria-pressed="${R.line === 'real'}">あなたの局</button><button data-line="ai" aria-pressed="${R.line === 'ai'}">kdensが打ったら</button></div>` : '<div></div>'}
     <div class="op" style="order:2"></div>
     <input style="order:3" type="range" id="seek" min="0" max="${R.steps.length}" value="${R.k}" aria-label="手順">
-    <div class="ctl" style="order:4"><button data-jump="-1" ${dis}>前のズレ</button><button data-step="-1">戻す</button><button data-step="1">進める</button><button data-jump="1" ${dis}>次のズレ</button></div></div>
+    <div class="ctl" style="order:4"><button data-jump="-1" ${dis}>前の<br>ズレ</button><button data-own="-1">前の<br>判断</button><button data-step="-1">戻す</button><button data-step="1">進める</button><button data-own="1">次の<br>判断</button><button data-jump="1" ${dis}>次の<br>ズレ</button></div></div>
     <div class="play-area" style="order:1">${BOARD}<div class="hand"></div></div></div>`;
   drawReviewState();
+}
+/** To your next or previous choice: a discard, a win, or a tile you could have called. */
+function toOwn(dir) {
+  const k = dir > 0 ? R.mine.find(x => x > R.k) : R.mine.filter(x => x < R.k).pop();
+  if (k == null) return toast(dir > 0 ? 'この先に自分の判断はありません' : 'これより前に自分の判断はありません');
+  R.k = k; drawReviewState();
 }
 function jump(dir, quiet) {
   const miss = R.rec.an.d.filter(x => grade(x) !== 'match').map(x => x.k), k = dir > 0 ? miss.find(x => x > R.k) ?? (quiet ? miss[0] : undefined) : miss.filter(x => x < R.k).pop();
@@ -738,6 +745,7 @@ document.addEventListener('click', e => {
   else if (d.part) { part = d.part; stats(); const p = $('.parts'); if (p.getBoundingClientRect().top < 0) p.scrollIntoView(); }
   else if (d.range) { range = d.range === 'all' ? 'all' : +d.range; stats(); }
   else if (d.step) { R.k = Math.max(0, Math.min(R.steps.length, R.k + +d.step)); drawReviewState(); }
+  else if (d.own) toOwn(+d.own);
   else if (d.jump) jump(+d.jump);
   else if (d.line) { R.line = d.line; R.k = 0; build(); drawReview(); }
 });
