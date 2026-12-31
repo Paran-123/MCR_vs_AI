@@ -1,5 +1,6 @@
 // Pure statistics over saved hands. A hand record's scores are indexed by seat wind; rec.seat is the player.
-import { summary } from './analysis.js';
+import { summary, danger } from './analysis.js';
+import { replay } from './engine.js';
 
 export function describe(xs) {
   const n = xs.length;
@@ -11,6 +12,70 @@ export function describe(xs) {
 }
 /** Two-sided p-value of Student's t through the regularised incomplete beta function. */
 export function tP(t, v) { return beta(v / (v + t * t), v / 2, 0.5); }
+/** Chance that the true mean is above zero, given the estimate (flat prior). */
+export const pAbove = (mean, se, v) => { if (!se) return 0.5; const p = tP(mean / se, v) / 2; return mean > 0 ? 1 - p : p; };
+/** Two-sided exact p-value for k successes in n when each has chance q. */
+export function binomP(k, n, q) {
+  if (!n) return 1;
+  const l = i => lgamma(n + 1) - lgamma(i + 1) - lgamma(n - i + 1) + i * Math.log(q) + (n - i) * Math.log(1 - q), at = l(k) + 1e-7;
+  let p = 0;
+  for (let i = 0; i <= n; i++) { const x = l(i); if (x <= at) p += Math.exp(x); }
+  return Math.min(1, p);
+}
+/**
+ * Your edge over a fourth kdens, in points per hand. Four equal players average 0, so your own mean is an estimate.
+ * Where a hand was reviewed, kdens' score with the same tiles (its mean over many hands is 0 too) measures the luck of the
+ * deal; regressing it out gives the same quantity with less noise. The intercept of y = a + b*s is the edge.
+ */
+export function edge(hs) {
+  const an = hs.filter(h => h.an), raw = describe(hs.map(h => h.result.scores[h.seat]));
+  const n = an.length;
+  let out = { ...raw, se: raw.sd && raw.sd / Math.sqrt(raw.n), v: raw.n - 1, luck: false };
+  if (n >= 20 && n >= hs.length * 0.6) {
+    const y = an.map(h => h.result.scores[h.seat]), s = an.map(h => h.an.shadow.result.scores[h.seat]);
+    const my = y.reduce((a, b) => a + b) / n, ms = s.reduce((a, b) => a + b) / n;
+    let ss = 0, sy = 0;
+    for (let i = 0; i < n; i++) { ss += (s[i] - ms) ** 2; sy += (s[i] - ms) * (y[i] - my); }
+    const b = ss ? sy / ss : 0, a = my - b * ms, v = n - 2;
+    const se = Math.sqrt(y.reduce((t, yi, i) => t + (yi - a - b * s[i]) ** 2, 0) / v * (1 / n + (ss ? ms * ms / ss : 0)));
+    if (!out.se || se < out.se) out = { n, mean: a, se, v, lo: a - tCrit(v) * se, hi: a + tCrit(v) * se, luck: true, saved: 1 - (se / (raw.sd / Math.sqrt(n))) ** 2 };
+  }
+  if (!out.se) return { ...out, p: null, level: 'none' };
+  const p = pAbove(out.mean, out.se, out.v), w = 1.96 * out.se * Math.sqrt(out.n);
+  const level = out.n < 20 ? 'none' : p >= 0.975 ? 'you' : p <= 0.025 ? 'ai' : out.lo > -2 && out.hi < 2 ? 'even' : p >= 0.9 ? 'you?' : p <= 0.1 ? 'ai?' : 'open';
+  return { ...out, p, level, need: out.mean ? Math.ceil((w / out.mean) ** 2) : null };
+}
+
+const cache = new Map();
+/** Per relative seat: open melds, first ready turn and the winning turn, counted in own discards. */
+export function facts(rules, rec) {
+  let f = cache.get(rec.id);
+  if (f) return f;
+  const ready = [null, null, null, null];
+  const h = replay(rules, rec, (h, c) => {
+    if (h.phase !== 'self') return;
+    const p = h.turn, a = c[p];
+    if (ready[p] != null || a < 2 || a >= 36) return;
+    const hand = h.hands[p].slice(); hand.splice(hand.indexOf(a - 2), 1);
+    if (rules.shanten(hand).n === 0) ready[p] = h.rivers[p].length + 1;
+  });
+  f = [0, 1, 2, 3].map(j => { const p = (rec.seat + j) % 4; return { open: h.packs[p].filter(k => !k.hidden).length, ready: ready[p], turn: h.rivers[p].length }; });
+  cache.set(rec.id, f);
+  return f;
+}
+/** Averages of facts(), you against the three kdens. */
+export function style(rules, hs) {
+  const z = () => ({ n: 0, called: 0, melds: 0, ready: 0, readyTurn: 0, wins: 0, winTurn: 0, closed: 0 }), out = [z(), z()];
+  for (const h of hs) facts(rules, h).forEach((f, j) => {
+    const o = out[j ? 1 : 0];
+    o.n++; o.melds += f.open; if (f.open) o.called++;
+    if (f.ready != null) { o.ready++; o.readyTurn += f.ready; }
+    if (h.result.winner === (h.seat + j) % 4) { o.wins++; o.winTurn += f.turn + 1; if (!f.open) o.closed++; }
+  });
+  const [me, ai] = out.map(o => ({ called: wilson(o.called, o.n), melds: o.melds / o.n, ready: wilson(o.ready, o.n), readyTurn: o.ready ? o.readyTurn / o.ready : null, winTurn: o.wins ? o.winTurn / o.wins : null, closed: wilson(o.closed, o.wins) }));
+  return { me, ai };
+}
+
 function tCrit(v) {
   let lo = 0, hi = 700;
   for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (tP(m, v) > 0.05) lo = m; else hi = m; }
@@ -75,8 +140,11 @@ export function compute(recs) {
   const win = (r, s) => r.winner === s, avg = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
   const wins = hs.filter(h => win(h.result, h.seat)), aiWins = hs.filter(h => h.result.type !== 'draw' && !win(h.result, h.seat));
   const lost = hs.filter(h => h.result.type === 'ron' && h.result.from === h.seat);
+  // Fans of every win: [yours, the three kdens' together]. Between equals a quarter of them would be yours.
   const fans = new Map();
-  for (const h of wins) for (const [id] of h.result.fans) fans.set(id, (fans.get(id) ?? 0) + 1);
+  for (const h of hs) if (h.result.type !== 'draw') { const j = win(h.result, h.seat) ? 0 : 1; for (const [id] of h.result.fans) { if (!fans.has(id)) fans.set(id, [0, 0]); fans.get(id)[j]++; } }
+  const BANDS = [[8, 9], [10, 15], [16, 23], [24, 31], [32, 63], [64, 999]], band = l => BANDS.map(([a, b]) => l.filter(h => h.result.fan >= a && h.result.fan <= b).length);
+  const rons = hs.filter(h => h.result.type === 'ron').length;
   const an = hs.filter(h => h.an), sums = an.map(h => summary(h.an));
   const diff = an.map(h => h.result.scores[h.seat] - h.an.shadow.result.scores[h.seat]);
   const D = describe(diff);
@@ -93,10 +161,13 @@ export function compute(recs) {
     win: side((r, s) => win(r, s)), tsumo: side((r, s) => r.type === 'tsumo' && r.winner === s),
     dealin: side((r, s) => r.type === 'ron' && r.from === s), draw: wilson(hs.filter(h => h.result.type === 'draw').length, n),
     winFan: { me: avg(wins.map(h => h.result.fan)), ai: avg(aiWins.map(h => h.result.fan)) },
-    loss: avg(lost.map(h => h.result.fan)),
+    loss: avg(lost.map(h => h.result.fan)), lossAi: avg(hs.filter(h => h.result.type === 'ron' && h.result.from !== h.seat).map(h => h.result.fan)),
     seats: [0, 1, 2, 3].map(s => describe(hs.filter(h => h.seat === s).map(h => h.result.scores[s]))),
-    fans: [...fans].sort((a, b) => b[1] - a[1]), wins: wins.length,
-    duel: { ...D, need: D.sd && D.mean ? Math.ceil((1.96 * D.sd / D.mean) ** 2) : null,
+    fans: [...fans].map(([id, [me, ai]]) => ({ id, me, ai, p: binomP(me, me + ai, 0.25) })), wins: wins.length, aiWins: aiWins.length,
+    bands: BANDS.map(([a, b], i) => ({ a, b, me: band(wins)[i], ai: band(aiWins)[i] })),
+    edge: edge(hs), share: { win: { ...wilson(wins.length, wins.length + aiWins.length), p: binomP(wins.length, wins.length + aiWins.length, 0.25) }, lose: { ...wilson(lost.length, rons), p: binomP(lost.length, rons, 0.25) } },
+    risk: hs.reduce((t, h) => { if (h.an?.v >= 2) { const x = danger(h.an); t.n++; t.me += x.me; t.ai += x.ai; if (h.result.type === 'ron' && h.result.from === h.seat) t.hit++; } return t; }, { n: 0, me: 0, ai: 0, hit: 0 }),
+    duel: { ...D,
       me: an.map(h => me += h.result.scores[h.seat]), ai: an.map(h => sh += h.an.shadow.result.scores[h.seat]) },
     agree: { hands: an.length, n: sums.reduce((a, s) => a + s.n, 0), rate: wilson(sums.reduce((a, s) => a + s.match, 0), sums.reduce((a, s) => a + s.n, 0)),
       far: sums.reduce((a, s) => a + s.far, 0), kinds, trend: sums.map(s => s.rate) },

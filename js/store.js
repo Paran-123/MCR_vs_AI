@@ -4,7 +4,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const gone = r => ({ id: r.id, at: r.at, del: true, ...(r.v ? { v: r.v } : {}) });
 /** Which copy of a hand wins; `v` goes up when a deleted hand is imported again. */
-const rank = r => (r.v || 0) * 10 + (r.del ? 2 : r.an ? 1 : 0);
+const rank = r => (r.v || 0) * 10 + (r.del ? 5 : r.an?.v || 0);
 
 export class Store {
   constructor(onChange) { this.recs = new Map(); this.onChange = onChange; this.cloud = 'none'; this.dirty = new Set(); }

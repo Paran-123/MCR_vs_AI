@@ -1,6 +1,6 @@
-// One kdens student per worker. Weights are fetched once (with progress) and kept in IndexedDB.
-import { Net, WEIGHT_BYTES } from './net-core.js';
-let net;
+// One network per worker: a kdens student, or the deal-in model. Weights are fetched once (with progress) and kept in IndexedDB.
+import { Net, weightBytes } from './net-core.js';
+let net, first, WEIGHT_BYTES;
 
 const idb = () => new Promise((ok, no) => {
   const r = indexedDB.open('kdens-weights', 1);
@@ -35,12 +35,14 @@ async function weights(url, key) {
 onmessage = async ({ data }) => {
   try {
     if (data.init) {
+      const { planes = 38, outputs = 235 } = data;
+      first = data.hidden; WEIGHT_BYTES = weightBytes(planes, outputs);
       const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
       const code = get(data.fma).catch(() => null).then(b => b && WebAssembly.validate(b) ? b : get(data.wasm));
       const [wasm, w] = await Promise.all([code, weights(data.url, data.key)]);
       postMessage({ progress: 1 });
-      net = await Net.create(wasm, w);
+      net = await Net.create(wasm, w, planes, outputs);
       postMessage({ ready: true });
-    } else { const p = net.logits(data.obs); postMessage({ id: data.id, p }, [p.buffer]); };
+    } else { const p = net.logits(data.obs), hid = first ? net.hidden() : undefined; postMessage({ id: data.id, p, hid }, hid ? [p.buffer, hid.buffer] : [p.buffer]); }
   } catch (e) { postMessage({ error: String(e?.message || e) }); }
 };

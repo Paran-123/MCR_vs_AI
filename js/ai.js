@@ -1,5 +1,6 @@
 // kdens3 = mean of the three students' softmax over the legal moves, argmax to play.
 import { softmax } from './net-core.js';
+const at = p => new URL(p, import.meta.url).href;
 const files = [0, 1, 2].map(i => new URL(`../weights/kdens${i}.bin`, import.meta.url).href);
 
 export class AI {
@@ -20,7 +21,7 @@ export class AI {
         else if (data.ready) ok();
         else if (data.progress) { this.progress[i] = data.progress; this.onStatus(); }
       };
-      w.postMessage({ init: true, fma: new URL('../mcr-fma.wasm', import.meta.url).href, wasm: new URL('../mcr.wasm', import.meta.url).href, url, key: 'kdens3-' + i });
+      w.postMessage({ init: true, fma: at('../mcr-fma.wasm?v=2'), wasm: at('../mcr.wasm?v=2'), url, key: 'kdens3-' + i, hidden: i === 0 });
     }))).then(() => {
       this.workers.forEach((w, i) => {
         w.onmessage = ({ data }) => data.error ? this.fail(data.error) : this.got(i, data);
@@ -63,7 +64,9 @@ export class AI {
   }
   /** Forget guesses that did not come true. */
   dropGuesses() { for (const j of this.queue[1]) this.cache.delete(j.key); this.queue[1] = []; }
-  setHold(v) { this.hold = v; if (!v) this.pump(); }
+  setHold(v) { this.hold = v; if (!v) { this.pump(); this.freed?.forEach(f => f()); this.freed = null; } }
+  /** Resolves when no live hand needs the processor. */
+  free() { return this.hold ? new Promise(ok => (this.freed ??= []).push(ok)) : Promise.resolve(); }
   pump() {
     if (this.job || this.state !== 'ready') return;
     const j = this.job = this.queue[0].shift() ?? this.queue[1].shift() ?? (this.hold ? undefined : this.queue[2].shift());
@@ -71,10 +74,10 @@ export class AI {
     j.id = ++this.seq; j.t = performance.now();
     this.workers.forEach(w => w.postMessage({ id: j.id, obs: j.obs }));
   }
-  got(i, { id, p }) {
+  got(i, { id, p, hid }) {
     const j = this.job;
     if (!j || j.id !== id) return;
-    j.parts[i] = p;
+    j.parts[i] = p; if (hid) j.parts.hidden = hid;
     if (++j.n < 3) return;
     this.ms = performance.now() - j.t; this.job = null; j.done = true; j.obs = null;
     j.ok(j.parts); this.pump();
@@ -88,5 +91,44 @@ export class AI {
   async choose(obs, legal, level) {
     const p = await this.probs(obs, legal, level);
     return legal[p.indexOf(Math.max(...p))];
+  }
+}
+
+/**
+ * The kdens authors' deal-in model (dealin_pc_v2): the chance that someone wins on a tile if it is discarded now.
+ * Loaded on the first review only, and dropped again when it has been idle for a while to give the memory back.
+ */
+export class Risk {
+  constructor(ai) { this.ai = ai; this.seq = 0; this.progress = 0; }
+  load() {
+    return this.loading ??= new Promise((ok, no) => {
+      const w = this.w = new Worker(at('./worker.js'), { type: 'module' });
+      this.wait = new Map();
+      const fail = m => { this.close(); no(new Error(m)); };
+      w.onerror = e => fail(e.message || '放銃モデルを起動できませんでした');
+      w.onmessage = ({ data }) => {
+        if (data.error) fail(data.error);
+        else if (data.ready) ok();
+        else if (data.progress) this.progress = data.progress;
+        else { this.wait.get(data.id)?.ok(data.p[0]); this.wait.delete(data.id); }
+      };
+      w.postMessage({ init: true, fma: at('../mcr-fma.wasm?v=2'), wasm: at('../mcr.wasm?v=2'), url: at('../weights/dealin.bin'), key: 'dealin-pc-v2-s0', planes: 39, outputs: 1 });
+    });
+  }
+  close() { this.w?.terminate(); this.w = this.loading = null; this.wait?.forEach(x => x.no(new Error('放銃モデルが止まりました'))); this.wait?.clear(); }
+  /** Probabilities for each of `tiles`. */
+  async of(obs, tiles) {
+    clearTimeout(this.idle);
+    await this.load();
+    const o = new Uint8Array(39 * 36), out = [];
+    o.set(obs);
+    for (const t of tiles) {
+      await this.ai.free();
+      o.fill(0, 38 * 36); o[38 * 36 + t] = 1;
+      const id = ++this.seq, z = await new Promise((ok, no) => { this.wait.set(id, { ok, no }); this.w.postMessage({ id, obs: o }); });
+      out.push(1 / (1 + Math.exp(-z)));
+    }
+    clearTimeout(this.idle); this.idle = setTimeout(() => this.close(), 60000);
+    return out;
   }
 }
