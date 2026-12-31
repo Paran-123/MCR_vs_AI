@@ -346,7 +346,6 @@ function drawTable() {
   if (!tb) { app.innerHTML = `<div class="tb"><div class="menu"></div>${BOARD}<div class="assist"></div><div class="acts"></div><div class="hand"></div></div>`; tb = app.firstChild; }
   const note = cfg.assist && !end ? assistBar(h, me) : '';
   board(tb.children[1], h, me, { total: G.len > 1 ? G.total : null, calls: T.calls, open: end, title, note: F.land ? note : '' });
-  tb.children[4].className = `hand ${waiting || end ? '' : 'off'}`;
   patch({ children: [tb.children[0], ...[...tb.children].slice(2)] }, [`<button data-do="menu">メニュー</button>${nocallBtn()}`, F.land ? '' : note, actButtons(h, me), myMelds(h, me) + handRow(h, me, my)]);
   markSame();
 }
