@@ -1,6 +1,6 @@
 // Review of a finished hand: kdens' opinion on every decision, how the hand is likely to end, how dangerous each
 // discard is, and the same walls played by kdens in your seat.
-import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=b58a68ab';
+import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=f83cf9bf';
 
 const r3 = x => Math.round(x * 1000) / 1000, r4 = x => Math.round(x * 10000) / 10000;
 
@@ -69,7 +69,29 @@ export class Outcome {
   get loss() { return this.f[this.f.length - 4]; }
 }
 
-export const AN_V = 3;
+/** The hand after kong `a`, once for each tile the replacement could be: n unseen copies, f the hand with it drawn. */
+export function kongDraws(h, me, a) {
+  const out = [];
+  for (let t = 0; t < 34; t++) {
+    const n = unseen(h, me, t);
+    if (!n) continue;
+    const f = h.fork();
+    f.walls[me][f.walls[me].length - 1] = t;
+    do f.step(Object.fromEntries(f.deciders().map(p => [p, p === me ? a : A.PASS]))); while (f.phase === 'rob');
+    out.push({ n, f });
+  }
+  return out;
+}
+/** An added kong is won on about twice as often as the same tile as a discard: robbing it is itself worth 8 fan, so any wait
+ *  will do.  Odds ratio fitted on 3,593 added kongs of the 2026 games (67 robbed, 35 expected from the discard model). */
+const ROB = 2.01, robbed = p => ROB * p / (1 - p + ROB * p);
+const isKong = a => /gang/.test(decode(a).k);
+/** Winning, or the discards: what is weighed after a kong. */
+export const afterKong = f => f.options[f.turn].filter(a => a === A.HU || (a >= A.PLAY && a < A.CHI));
+
+export const AN_V = 4;
+/** Nothing left to compute. Version 3 lacks only the estimates for kongs. */
+export const complete = an => (an?.v ?? 0) >= AN_V || (an?.v === 3 && !an.d.some(x => isKong(x.a) || x.t.some(y => isKong(y[0]))));
 /** tools: {rules, ai, risk, outcome}. A review made by an older version is completed, not repeated. */
 export async function analyze({ rules, ai, risk, outcome }, rec, onProgress = () => {}) {
   const jobs = [], old = rec.an?.shadow;
@@ -108,25 +130,36 @@ export async function analyze({ rules, ai, risk, outcome }, rec, onProgress = ()
       const kind = decode(a).k;
       if (kind === 'hu') return { a, sure: h.phase === 'self' ? 3 * (8 + h.fan.total) : 24 + h.fans[me].total };
       if (kind === 'pass') return { a, obs: h.obs[me].slice(), situ: situation(rules, h, me, -1) };
-      if (kind !== 'chi' && kind !== 'peng') return null;                      // a kong depends on the tile drawn next
+      if (isKong(a)) return { a, draws: kongDraws(h, me, a), rob: kind === 'bugang' ? decode(a).tile : null };
       const f = h.fork();
       f.step(Object.fromEntries(f.deciders().map(p => [p, p === me ? a : A.PASS])));
       return { a, f };
     };
     let k = 0;
-    replay(rules, rec, h => { const s = other.get(k); if (s && outcome) other.set(k, [...s].filter(a => a < A.PLAY || a >= A.CHI).map(a => look(h, a)).filter(Boolean)); const l = next.get(k); if (l && outcome) next.set(k, l.map(t => ({ t, obs: viewAfter(h, rec.seat, t), situ: situation(rules, h, rec.seat, t) }))); k++; });
+    replay(rules, rec, h => { const s = other.get(k); if (s && outcome) other.set(k, [...s].filter(a => a < A.PLAY || a >= A.CHI).map(a => look(h, a))); const l = next.get(k); if (l && outcome) next.set(k, l.map(t => ({ t, obs: viewAfter(h, rec.seat, t), situ: situation(rules, h, rec.seat, t) }))); k++; });
     const after = async (obs, situ, gap) => outcome.of((await ai.logits(obs, 2)).hidden, situ, gap), r1 = x => Math.round(x * 10) / 10;
+    // [chance of winning, expected score] once kdens has made its next choice from `legal`
+    const go = async (f, legal) => {
+      const a = await ai.choose(f.obs[me], legal, 2), t = a - A.PLAY;
+      if (a === A.HU) return [1, 3 * (8 + f.fan.total)];
+      const [q] = await risk.of(f.obs[me], [t]), o = await after(viewAfter(f, me, t), situation(rules, f, me, t));
+      return [(1 - q) * o.p[0], (1 - q) * o.score + q * outcome.loss];
+    };
     if (outcome) for (const [i, j] of jobs.entries()) {
       d[i].c = [];
       for (const c of other.get(j.k)) {
         let w = 1, e = c.sure;
-        if (c.f) {                                                             // with the discard kdens would make next
-          const l = c.f.options[me], t = await ai.choose(c.f.obs[me], l, 2) - A.PLAY, [q] = await risk.of(c.f.obs[me], [t]);
-          const o = await after(viewAfter(c.f, me, t), situation(rules, c.f, me, t));
-          w = (1 - q) * o.p[0]; e = (1 - q) * o.score + q * outcome.loss;
+        if (c.f) [w, e] = await go(c.f, c.f.options[me]);
+        else if (c.draws) {                                                    // the average over every tile that may come
+          let n = 0; w = e = 0;
+          for (const x of c.draws) { const [p, s] = await go(x.f, afterKong(x.f)); n += x.n; w += x.n * p; e += x.n * s; }
+          const q = c.rob == null ? 0 : robbed((await risk.of(j.obs, [c.rob]))[0]);    // only an added kong can be robbed
+          (d[i].q ??= []).push(c.a, r4(q));
+          w = (1 - q) * w / n; e = (1 - q) * e / n + q * outcome.loss;
         } else if (c.obs) { const o = await after(c.obs, c.situ); w = o.p[0]; e = o.score; }
         d[i].c.push(c.a, r3(w), r1(e));
       }
+      onProgress(w1 + w2 + (1 - w1 - w2) * 0.4 * (i + 1) / jobs.length);
     }
     for (const [i, j] of jobs.entries()) if (j.own) {
       const tiles = j.legal.filter(a => a >= A.PLAY && a < A.CHI).map(a => a - A.PLAY), r = await risk.of(j.obs, tiles);
@@ -140,17 +173,19 @@ export async function analyze({ rules, ai, risk, outcome }, rec, onProgress = ()
           d[i].w.push(c.t, r3((1 - q) * o.p[0])); d[i].e.push(c.t, r1((1 - q) * o.score + q * outcome.loss));
         }
       }
-      onProgress(w1 + w2 + (1 - w1 - w2) * (i + 1) / jobs.length);
+      onProgress(w1 + w2 + (1 - w1 - w2) * (0.4 + 0.6 * (i + 1) / jobs.length));
     }
-  } catch (e) { console.warn(e); v = 1; for (const x of d) { delete x.r; delete x.w; delete x.e; delete x.c; } }     // keep the rest; tried again next time
+  } catch (e) { console.warn(e); v = 1; for (const x of d) { delete x.r; delete x.w; delete x.e; delete x.c; delete x.q; } }     // keep the rest; tried again next time
   return { v, d, shadow };
 }
 const lookup = (l, t) => { if (l) for (let i = 0; i < l.length; i += 2) if (l[i] === t) return l[i + 1]; return null; };
 /** Chance that discarding `t` at decision `x` is won on, or null when it was not estimated. */
 export const riskOf = (x, t) => lookup(x.r, t);
+/** Chance that kong `a` is robbed, or null. */
+export const robOf = (x, a) => lookup(x.q, a);
 /** Chance of winning the hand if `t` is discarded at decision `x`, or null. */
 export const winOf = (x, t) => lookup(x.w, t);
-/** [chance of winning, expected score] for a choice that is not a discard, or null (kongs are not estimated). */
+/** [chance of winning, expected score] for a choice that is not a discard, or null. */
 export function choiceOf(x, a) { for (let i = 0; i < (x.c?.length ?? 0); i += 3) if (x.c[i] === a) return [x.c[i + 1], x.c[i + 2]]; return null; }
 /** Expected score of the hand if `t` is discarded at decision `x`, or null. */
 export const scoreOf = (x, t) => lookup(x.e, t);

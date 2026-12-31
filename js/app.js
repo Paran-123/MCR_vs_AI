@@ -1,11 +1,11 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=b58a68ab';
-import { AI, Risk } from './ai.js?v=b58a68ab';
-import { Store } from './store.js?v=b58a68ab';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, Outcome, AN_V, unseen } from './analysis.js?v=b58a68ab';
-import { compute, matches, describe, wilson } from './stats.js?v=b58a68ab';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=b58a68ab';
-import { REF } from './ref.js?v=b58a68ab';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=b58a68ab';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=f83cf9bf';
+import { AI, Risk } from './ai.js?v=f83cf9bf';
+import { Store } from './store.js?v=f83cf9bf';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, Outcome, complete, unseen } from './analysis.js?v=f83cf9bf';
+import { compute, matches, describe, wilson } from './stats.js?v=f83cf9bf';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=f83cf9bf';
+import { REF } from './ref.js?v=f83cf9bf';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=f83cf9bf';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -27,8 +27,8 @@ const cfg = { ...DEFAULTS, v: 0, ...ls.get('cfg', { v: 2 }) };
 if (cfg.v < 2) { Object.assign(cfg, { assist: false, numbers: false, v: 2 }); ls.set('cfg', cfg); }
 if (![80, 200, 700].includes(cfg.speed)) cfg.speed = 200;
 let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting = null, sel = null, range = 'all', shown = 20;
-const ai = new AI(() => { paintAI(); }), risk = new Risk(ai), reviewed = r => (r.an?.v ?? 0) >= AN_V;
-const VERSION = 'b58a68ab';   // set by tools/build_site.sh
+const ai = new AI(() => { paintAI(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
+const VERSION = 'f83cf9bf';   // set by tools/build_site.sh
 let outcomeNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -444,11 +444,11 @@ function opinion(h) {
   const list = x.t.slice(0, F.land ? 4 : 5).filter(([, p], i) => i < 3 || p >= 0.005), top = list[0][1];
   if (!list.some(([a]) => a === x.a)) { if (F.land) list.length = Math.min(3, list.length); list.push([x.a, x.p]); }
   const g = grade(x);
-  return `<div class="cand head"><span class="what"><i class="sq"></i>あなた: <span class="grade g-${g}">${GR[g]}</span></span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r ? '放銃率' : ''}</em><em>${x.e || x.c ? '期待点' : ''}</em></div>` + list.map(([a, p]) => {
+  return `<div class="cand head"><span class="what"><i class="sq"></i>あなた: <span class="grade g-${g}">${GR[g]}</span></span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em><em>${x.e || x.c ? '期待点' : ''}</em></div>` + list.map(([a, p]) => {
     const d = decode(a);
-    let note = '', rr = null, est = choiceOf(x, a);
+    let note = '', rr = robOf(x, a), est = choiceOf(x, a);
     if (d.k === 'play') { const hand = h.hands[me].slice(); hand.splice(hand.indexOf(d.tile), 1); note = outlook(h, me, hand).text; rr = riskOf(x, d.tile); if (x.w) est = [winOf(x, d.tile), scoreOf(x, d.tile)]; }
-    return `<div class="cand ${a === x.a ? 'mine' : ''}"><span class="what">${actName(a, h)}</span><small>${note.replace('・有効牌', ' ').replace('・待ち', ' ')}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${d.k === 'play' && x.r ? rk(rr) : ''}</em><em class="${est ? cls(est[1]) : ''}">${est ? sign(est[1], 1) : ''}</em></div>`;
+    return `<div class="cand ${a === x.a ? 'mine' : ''}"><span class="what">${actName(a, h)}</span><small>${note.replace('・有効牌', ' ').replace('・待ち', ' ')}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${rr == null ? '' : rk(rr)}</em><em class="${est ? cls(est[1]) : ''}">${est ? sign(est[1], 1) : ''}</em></div>`;
   }).join('') + (reviewed(rec) ? '' : `<p class="small soft">和了率・放銃率・期待点を計算しています…</p>${progress(rec)}`);
 }
 function drawReviewState() {
@@ -646,7 +646,7 @@ function data() {
     <section><h2>リセット</h2><div class="btns"><button data-do="reset">牌譜と成績をすべて消す</button><button data-do="resetcfg">設定を初期状態に戻す</button></div></section>
     <section><h2>AI</h2><div class="aistat">${aiStatus()}</div>
       <p class="small soft">kdens3は、IJCAI 2026麻雀AI大会に出場した3モデルの平均で打つAIです(<a href="https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026">公開モデル</a>、MIT)。軽量化せず、そのままこの端末で動かしています。算番は<a href="https://github.com/ailab-pku/PyMahjongGB">PyMahjongGB</a>と同じ計算部品です。</p>
-      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率、「期待点」はその局の平均的な得点の見込みです。和了率と期待点は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です(カンは引く牌しだいなので出しません)。期待点の1〜2点の差は誤差の範囲なので、目安にしてください。</p><p class="small soft">アプリの版: ${VERSION}</p></section></div>`;
+      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率、「期待点」はその局の平均的な得点の見込みです。和了率と期待点は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。期待点の1〜2点の差は誤差の範囲なので、目安にしてください。</p><p class="small soft">アプリの版: ${VERSION}</p></section></div>`;
 }
 async function saveFile(name, obj) {
   const text = JSON.stringify(obj);

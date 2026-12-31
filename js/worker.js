@@ -1,5 +1,5 @@
 // One network per worker: a kdens student, or the deal-in model. Weights are fetched once (with progress) and kept in IndexedDB.
-import { Net, weightBytes } from './net-core.js?v=b58a68ab';
+import { Net, weightBytes } from './net-core.js?v=f83cf9bf';
 let net, first, WEIGHT_BYTES;
 
 const idb = () => new Promise((ok, no) => {
