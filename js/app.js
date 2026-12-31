@@ -19,8 +19,10 @@ const ls = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const DEFAULTS = { len: 4, land: matchMedia('(pointer:coarse)').matches, speed: 200, assist: true, numbers: false, onetap: false, auto: true };
-const cfg = { ...DEFAULTS, ...ls.get('cfg', {}) };
+const DEFAULTS = { len: 4, land: matchMedia('(pointer:coarse)').matches, speed: 200, assist: false, numbers: false, onetap: false, auto: false, v: 2 };
+const cfg = { ...DEFAULTS, v: 0, ...ls.get('cfg', { v: 2 }) };
+// These were on by default before v2 and got stored with any other change: switch them off once.
+if (cfg.v < 2) { Object.assign(cfg, { assist: false, numbers: false, auto: false, v: 2 }); ls.set('cfg', cfg); }
 if (![80, 200, 700].includes(cfg.speed)) cfg.speed = 200;
 let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting = null, sel = null, range = 'all', shown = 20;
 const ai = new AI(() => { paintAI(); }), risk = new Risk(ai), reviewed = r => (r.an?.v ?? 0) >= AN_V;
