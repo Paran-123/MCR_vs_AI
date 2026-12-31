@@ -1,6 +1,6 @@
 // Pure statistics over saved hands. A hand record's scores are indexed by seat wind; rec.seat is the player.
-import { summary, danger } from './analysis.js';
-import { replay } from './engine.js';
+import { summary, danger } from './analysis.js?v=87b2cca5';
+import { replay } from './engine.js?v=87b2cca5';
 
 export function describe(xs) {
   const n = xs.length;
@@ -67,35 +67,24 @@ export function edge(hs) {
 }
 
 const cache = new Map();
-/** Per relative seat: open melds, first ready turn and the winning turn, counted in own discards. */
+/** Per relative seat: shanten of the dealt hand, open melds, first ready turn and the last turn, counted in own discards. */
 export function facts(rules, rec) {
   let f = cache.get(rec.id);
   if (f) return f;
   const ready = [null, null, null, null];
+  let start;
   const h = replay(rules, rec, (h, c) => {
+    start ??= h.hands.map((x, q) => rules.shanten(q === h.turn ? x.slice(0, -1) : x).n);
     if (h.phase !== 'self') return;
     const p = h.turn, a = c[p];
     if (ready[p] != null || a < 2 || a >= 36) return;
     const hand = h.hands[p].slice(); hand.splice(hand.indexOf(a - 2), 1);
     if (rules.shanten(hand).n === 0) ready[p] = h.rivers[p].length + 1;
   });
-  f = [0, 1, 2, 3].map(j => { const p = (rec.seat + j) % 4; return { open: h.packs[p].filter(k => !k.hidden).length, ready: ready[p], turn: h.rivers[p].length }; });
+  f = [0, 1, 2, 3].map(j => { const p = (rec.seat + j) % 4; return { start: start[p], open: h.packs[p].filter(k => !k.hidden).length, ready: ready[p], turn: h.rivers[p].length }; });
   cache.set(rec.id, f);
   return f;
 }
-/** Averages of facts(), you against the three kdens. */
-export function style(rules, hs) {
-  const z = () => ({ n: 0, called: 0, melds: 0, ready: 0, readyTurn: 0, wins: 0, winTurn: 0, closed: 0 }), out = [z(), z()];
-  for (const h of hs) facts(rules, h).forEach((f, j) => {
-    const o = out[j ? 1 : 0];
-    o.n++; o.melds += f.open; if (f.open) o.called++;
-    if (f.ready != null) { o.ready++; o.readyTurn += f.ready; }
-    if (h.result.winner === (h.seat + j) % 4) { o.wins++; o.winTurn += f.turn + 1; if (!f.open) o.closed++; }
-  });
-  const [me, ai] = out.map(o => ({ called: wilson(o.called, o.n), melds: o.melds / o.n, ready: wilson(o.ready, o.n), readyTurn: o.ready ? o.readyTurn / o.ready : null, winTurn: o.wins ? o.winTurn / o.wins : null, closed: wilson(o.closed, o.wins) }));
-  return { me, ai };
-}
-
 function tCrit(v) {
   let lo = 0, hi = 700;
   for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (tP(m, v) > 0.05) lo = m; else hi = m; }
