@@ -78,11 +78,11 @@ body.play #app{overflow:hidden}
 .hub .p1 b,.hub .p3 b{display:block}.hub .p1,.hub .p3{padding:1px 3px}
 .hub b{font-weight:800}.hub b.east{color:#ff8c6d}
 .hub .turn{background:#ffb34d;color:#2a1a04}.hub .turn b.east{color:#a02a10}.hub .turn .soft{color:#4e3a14}
-.hub .mid strong{font-size:1.2em}
+.hub .mid strong{font-size:1.2em}.hub.tight .mid:has(.assist) strong{display:none}
 .assist{display:flex;gap:4px 10px;align-items:center;justify-content:center;font-size:14px;--w:22px}
 .assist span{display:inline-flex;align-items:center;gap:4px}
 .hub .assist{font-size:max(12px,.86em);flex-wrap:wrap;color:#ffe2b8;--w:18px;gap:2px 8px;line-height:1.15}
-.port .assist{min-height:34px;overflow-x:auto;white-space:nowrap}
+.port .acts{height:60px;overflow:visible}.port .assist{height:34px;min-height:34px;overflow-x:auto;white-space:nowrap}
 .acts{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;--w:26px}
 .port .acts{min-height:60px;padding:4px 8px}
 .acts button{display:inline-flex;align-items:center;gap:8px;background:var(--ivory);color:#16302e;font-weight:800;font-size:19px;padding:4px 16px;min-height:52px;border-radius:12px;box-shadow:0 3px 12px #0009}

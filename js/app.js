@@ -50,7 +50,7 @@ function fit() {
   if (!on) return;
   const cs = getComputedStyle($('#probe')), [top, right, bottom, left] = ['Top', 'Right', 'Bottom', 'Left'].map(k => parseFloat(cs['padding' + k]) || 0), rev = view === 'review';
   const inner = W - left - (land && rev ? PANEL + right : right);
-  const hw = land ? Math.min((inner - 10) / 14.6, H * 0.165, 78) : rev ? Math.min((inner - 10) / 14.6, 50) : Math.min((inner - 12) / 7.45, H * 0.075, 64);
+  const hw = land ? Math.min((inner - 10) / 14.6, H * 0.15, 78) : rev ? Math.min((inner - 10) / 14.6, 50) : Math.min((inner - 12) / 7.45, H * 0.075, 64);
   F = { land, rev, inner, hw, H: H - top - bottom, key: [W, H, left, right, view].join() };
   set('--hw', hw);
 }
@@ -79,6 +79,35 @@ function layout(need, open, myRows) {
   }
   if (!best) return { w: 9, a: 11, b: 6, r0: 2, r1: 4, r2: 2, r3: 4, s1: { thick: 2 }, s3: { thick: 2 }, bh: free / 9, bw: inner / 9, len: free / 9 - 1.2, hub: 3, high: 8 };
   return best;
+}
+/**
+ * The live table: one size and one place for everything from the first discard to the end, so nothing moves while you play.
+ * Room for 20 discards per seat is set aside; a longer river goes on along its last row.
+ */
+function liveLayout() {
+  if (liveLayout.key === F.key) return liveLayout.L;
+  const { land, inner, hw, H } = F, N = 20, thick = land ? 1.95 : 1.7;
+  const free = H - (land ? hw * TH + 8 : hw * TH * 2 + hw * 0.8 + 156);
+  let L = null;
+  for (const a of land ? [10, 11, 12] : [6, 7]) for (const b of land ? [6, 7] : [7, 8, 9, 10]) {
+    const r = Math.ceil(N / a), q = Math.ceil(N / b), hub = land ? 2.5 : 3.2, high = 1.25 + 2 * r * TH + 0.3;
+    const w = Math.min(land ? 42 : 36, free / (high + hub), inner / (a + 0.4 + 2 * q * TH + 2 * thick), free / (b + 1.25));
+    if (L && w <= L.w) continue;
+    const bh = free / w;
+    L = { w, a, b, r0: r, r1: q, r2: r, r3: q, s1: { thick }, s3: { thick }, bh, bw: inner / w, len: bh - Math.max(1.2, land ? 46 / w : 0), hub: Math.min(bh - high, land ? 4 : 5), high, live: true };
+  }
+  liveLayout.key = F.key; return liveLayout.L = L;
+}
+/** Largest scale at which a side player's tiles fit into their strip. */
+function stripScale(L, n, open) {
+  for (let k = 1; k > 0.4; k -= 0.02) {
+    const len = L.len / k;
+    let cols = 0, left = 0;
+    for (const m of n.m) { const l = (m + TH - 1) * MS + 0.15; if (l > left) { cols++; left = len; } left -= l; }
+    const conc = open ? Math.ceil(n.c / Math.max(1, Math.floor((len - 0.25) / MS))) * MS * TH : 0.8;
+    if ((conc + cols * (MS * TH + 0.06)) * k <= L.s1.thick + 0.02) return k;
+  }
+  return 0.4;
 }
 /** Style of a box w × h (before turning) centred on x, y. */
 const box = (x, y, w, h, deg) => `style="left:calc(var(--w)*${x.toFixed(3)});top:calc(var(--w)*${y.toFixed(3)});width:calc(var(--w)*${w.toFixed(3)});height:calc(var(--w)*${h.toFixed(3)});rotate:${deg}deg"`;
@@ -225,15 +254,15 @@ function resultSheet() {
 
 // ---------- table drawing ----------
 /** Discards from the owner's side of the table; called tiles move to the caller's meld. Slightly darker tiles were drawn and thrown straight away (ツモ切り). */
-function river(h, p, cap, last) {
+function river(h, p, cap, max, last) {
   const a = h.rivers[p], rows = [];
   a.map((d, i) => [d, last?.p === p && i === a.length - 1]).filter(([d]) => d.taken == null)
-    .forEach(([d, hot], i) => (rows[Math.floor(i / cap)] ??= []).push(tile(d.tile, (d.tsumogiri ? 'tg ' : '') + (hot ? 'last' : ''))));
+    .forEach(([d, hot], i) => (rows[Math.min(max - 1, Math.floor(i / cap))] ??= []).push(tile(d.tile, (d.tsumogiri ? 'tg ' : '') + (hot ? 'last' : ''))));
   return rows.map(r => `<div>${r.join('')}</div>`).join('');
 }
 function board(el, h, me, o = {}) {
-  const last = h.log.findLast(e => e.k === 'play'), rows = F.land ? 1 : Math.max(1, Math.ceil(h.hands[me].length / 7));
-  const L = o.fixed?.key === F.key + o.open ? o.fixed.L : layout(o.need ?? needs(h, me), o.open, o.need ? 1 : rows);
+  const last = h.log.findLast(e => e.k === 'play'), need = needs(h, me);
+  const L = !o.fixed ? liveLayout() : o.fixed.key === F.key + o.open ? o.fixed.L : layout(o.need, o.open, 1);
   if (o.fixed) { o.fixed.key = F.key + o.open; o.fixed.L = L; }
   document.body.style.setProperty('--w', L.w + 'px');
   // Strips sit on the edges, the rivers and the hub in the middle of what is left.
@@ -247,10 +276,10 @@ function board(el, h, me, o = {}) {
     if (o.open) mine.sort((a, b) => a - b);
     const face = t => o.open ? tile(t) : '<i class="bk"></i>';
     const conc = j ? `<span class="conc">${mine.map(face).join('')}${drew == null ? '' : `<span class="drawn">${face(drew)}</span>`}</span>` : '';
-    return `<div class="river" ${RIVER[j]}>${river(h, p, j % 2 ? L.b : L.a, last)}</div>${j ? `<div class="strip p${j}" ${STRIP[j]}>${conc}<span class="melds">${h.packs[p].slice().reverse().map(k => meld(k, p, o.open)).join('')}</span></div>` : ''}${o.calls?.[p] ? `<div class="call" style="left:calc(var(--w)*${CALL[j][0]});top:calc(var(--w)*${CALL[j][1]})"><span>${o.calls[p]}</span></div>` : ''}`;
+    return `<div class="river" ${RIVER[j]}>${river(h, p, j % 2 ? L.b : L.a, L['r' + j], last)}</div>${j ? `<div class="strip p${j}" ${L.live && j % 2 ? STRIP[j].replace('style="', `style="--v:calc(var(--w)*${stripScale(L, need[j], o.open).toFixed(2)});`) : STRIP[j]}>${conc}<span class="melds">${h.packs[p].slice().reverse().map(k => meld(k, p, o.open)).join('')}</span></div>` : ''}${o.calls?.[p] ? `<div class="call" style="left:calc(var(--w)*${CALL[j][0]});top:calc(var(--w)*${CALL[j][1]})"><span>${o.calls[p]}</span></div>` : ''}`;
   };
   const plate = p => { const j = (p - me + 4) % 4; return `<div class="p${j} ${h.phase !== 'end' && h.turn === p ? 'turn' : ''}" aria-label="${WHO[j]}"><b class="${p ? '' : 'east'}">${WIND[p]}</b>${o.total ? ` <b>${sign(o.total[j])}</b>` : ''} <span class="soft">残${h.walls[p].length}</span></div>`; };
-  patch(el, [...[0, 1, 2, 3].map(wing), `<div class="hub" ${box(hx, hy, L.a, L.hub, 0)}>${[0, 1, 2, 3].map(plate).join('')}<div class="mid"><strong>${o.title ?? WIND[h.quan] + '場'}</strong>${o.note ? `<div class="assist">${o.note}</div>` : ''}</div></div>`]);
+  patch(el, [...[0, 1, 2, 3].map(wing), `<div class="hub ${L.hub * L.w < 68 ? 'tight' : ''}" ${box(hx, hy, L.a, L.hub, 0)}>${[0, 1, 2, 3].map(plate).join('')}<div class="mid"><strong>${o.title ?? WIND[h.quan] + '場'}</strong>${o.note ? `<div class="assist">${L.hub * L.w < 68 ? o.note.replace('・有効牌', ' ') : o.note}</div>` : ''}</div></div>`]);
 }
 /** Writes only the regions whose markup changed. */
 function patch(root, parts) {
