@@ -11,3 +11,5 @@ game record and no player name is included.
    The data set's author does not endorse this app.
 
 Both data sets were collected by their author from public match pages of Botzone (botzone.org.cn).
+Botzone itself offers its match records for download (https://www.botzone.org.cn/downloadmatches) and asks for this citation:
+https://doi.org/10.1145/3063955.3063961
