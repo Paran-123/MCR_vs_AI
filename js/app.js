@@ -1,11 +1,11 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=c0cd44be';
-import { AI, Risk } from './ai.js?v=c0cd44be';
-import { Store } from './store.js?v=c0cd44be';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, Outcome, complete, unseen } from './analysis.js?v=c0cd44be';
-import { compute, matches, describe, wilson } from './stats.js?v=c0cd44be';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=c0cd44be';
-import { REF } from './ref.js?v=c0cd44be';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=c0cd44be';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=f8476cff';
+import { AI, Risk } from './ai.js?v=f8476cff';
+import { Store } from './store.js?v=f8476cff';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, Outcome, complete, unseen } from './analysis.js?v=f8476cff';
+import { compute, matches, describe, wilson } from './stats.js?v=f8476cff';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=f8476cff';
+import { REF } from './ref.js?v=f8476cff';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=f8476cff';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -30,7 +30,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = 'c0cd44be';   // set by tools/build_site.sh
+const VERSION = 'f8476cff';   // set by tools/build_site.sh
 let outcomeNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -38,12 +38,28 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 
 // ---------- shell ----------
 const TABS = ['home', 'records', 'stats', 'data'];
+// Phones keep a page for up to 10 minutes and longer in an open tab, so the app asks the server itself which version is out.
+// It reloads only from the four main pages, never during a hand or a review; records and the game in progress are stored.
+let newest = VERSION, asked = 0;
+async function update(byHand) {
+  if (VERSION === 'dev') return;
+  if (byHand || Date.now() - asked > 60000) {
+    asked = Date.now();
+    try { newest = (await (await fetch(location.pathname, { cache: 'reload' })).text()).match(/app\.js\?v=(\w+)/)?.[1] ?? newest; }
+    catch { if (byHand) toast('確認できませんでした。通信状況を確かめてください'); return; }
+  }
+  if (newest === VERSION) { if (byHand) toast('最新版です'); return; }
+  if (!byHand && (!TABS.includes(view) || analysing.size || !$('#sheet').hidden)) return;
+  try { if (!byHand && sessionStorage.getItem('updated') === newest) return; sessionStorage.setItem('updated', newest); } catch { if (!byHand) return; }
+  location.reload();
+}
 function go(v) {
   view = v; waiting = null; sel = null; closeSheet();
   $('#nav').hidden = !TABS.includes(v);
   for (const b of $('#nav').children) b.dataset.tab === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   try { sessionStorage.setItem('view', v); } catch { /* ok */ }
   refresh(); app.scrollTop = 0;
+  if (TABS.includes(v)) update();
 }
 const TABLES = ['table', 'review'];
 const PANEL = 284;   // review panel beside a landscape board
@@ -655,7 +671,7 @@ function data() {
     <section><h2>リセット</h2><div class="btns"><button data-do="reset">牌譜と成績をすべて消す</button><button data-do="resetcfg">設定を初期状態に戻す</button></div></section>
     <section><h2>AI</h2><div class="aistat">${aiStatus()}</div>
       <p class="small soft">kdens3は、IJCAI 2026麻雀AI大会に出場した3モデルの平均で打つAIです(<a href="https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026">公開モデル</a>、MIT)。軽量化せず、そのままこの端末で動かしています。算番は<a href="https://github.com/ailab-pku/PyMahjongGB">PyMahjongGB</a>と同じ計算部品です。</p>
-      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率、「期待点」はその局の平均的な得点の見込みです。和了率と期待点は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。和了率と期待点は、平均では実際とよく合いますが、1局面ごとには和了率で12ポイント、期待点で8点ほどの誤差があります。数点の差は目安にしてください。</p><p class="small soft">アプリの版: ${VERSION}</p></section></div>`;
+      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率、「期待点」はその局の平均的な得点の見込みです。和了率と期待点は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。和了率と期待点は、平均では実際とよく合いますが、1局面ごとには和了率で12ポイント、期待点で8点ほどの誤差があります。数点の差は目安にしてください。</p><p class="small soft">アプリの版: ${VERSION}</p><div class="btns"><button data-do="update">最新版に更新</button></div></section></div>`;
 }
 async function saveFile(name, obj) {
   const text = JSON.stringify(obj);
@@ -714,6 +730,7 @@ const DO = {
     await store.clear(); G = null; T = null; R = null; ls.set('game', null);
     go('data'); toast(store.localError ? '端末の記録を消せませんでした' : store.cloud === 'error' ? '端末の記録を消しました。クラウドの分は、次に接続できたときに消えます' : 'すべて消しました');
   },
+  update() { update(true); },
   resetcfg() { sheet('<h2>設定を初期状態に戻しますか</h2><p>牌譜と成績は消えません。</p><div class="btns"><button class="pri" data-do="resetcfgyes">設定を戻す</button><button data-do="close">やめる</button></div>'); },
   resetcfgyes() { for (const k in cfg) delete cfg[k]; Object.assign(cfg, DEFAULTS); ls.set('cfg', null); makeSheet(cfg.numbers); go('data'); toast('設定を戻しました'); },
   help: fanTable, close: closeSheet,
@@ -773,6 +790,7 @@ try {
   ai.load();
   let v = 'home'; try { v = sessionStorage.getItem('view') || 'home'; } catch { /* ok */ }
   if (G && v === 'table') openHand(); else go(TABS.includes(v) ? v : 'home');
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
 } catch (e) {
   app.innerHTML = `<p class="boot">起動できませんでした。<br>${esc(e.message)}<br><br>iOS 16.4以降のSafari、または新しいChromeで開いてください。</p>`;
 }
