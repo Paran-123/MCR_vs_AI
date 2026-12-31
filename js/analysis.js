@@ -1,6 +1,6 @@
 // Review of a finished hand: kdens' opinion on every decision, how the hand is likely to end, how dangerous each
 // discard is, and the same walls played by kdens in your seat.
-import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=f83cf9bf';
+import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=46e04f06';
 
 const r3 = x => Math.round(x * 1000) / 1000, r4 = x => Math.round(x * 10000) / 10000;
 
@@ -46,29 +46,39 @@ export function viewAfter(h, me, t) {
   return h.seeAs(me, hand, t);
 }
 /**
- * Small network on kdens' last hidden layer and situation(), both for the table just after a discard.
- * Made by tools/train_outcome.py, which also describes how it was checked.
+ * Small networks on kdens' last hidden layer and situation(), both for the table just after a discard; their mean is used.
+ * Made by tools/train_outcome.py, which also describes how they were checked.
  */
 export class Outcome {
-  constructor(buf) { this.f = new Float32Array(buf); this.I = 534; this.H = (this.f.length - 2 * this.I - 9) / (this.I + 6); }
+  constructor(buf) {
+    const [K, H, dealt, others, slope, low, ...rest] = new Float32Array(buf, 0, 16), I = this.I = 534;
+    Object.assign(this, { H, loss: dealt, others, slope, low, shift: rest.slice(0, 4), kind: rest.slice(4) });          // loss: mean score of a player who deals in
+    this.mu = new Float32Array(buf, 64, I); this.sc = new Float32Array(buf, 64 + 4 * I, I);
+    const half = h => { const e = h >> 10 & 31, m = h & 1023; return (h >> 15 ? -1 : 1) * (e ? (1 + m / 1024) * 2 ** (e - 15) : m * 2 ** -24); };
+    const w = Float32Array.from(new Uint16Array(buf, 64 + 8 * I), half), n = I * H + H + 4 * H + 4 + H + 1;
+    this.nets = Array.from({ length: K }, (_, k) => { let p = k * n; return [I * H, H, 4 * H, 4, H, 1].map(l => w.subarray(p, p += l)); });
+  }
   /**
    * p: chances of [you win, you deal in later, others settle it, draw]; score: the expected score, given that the discard passes.
-   * gap: student 0's logit for this discard minus its best discard's. Without it, tiles kdens rejects look too good.
+   * gap: student 0's logit for this discard minus its best discard's; kind: what led here, see KIND.
    */
-  of(hidden, situ, gap = 0) {
-    const { f, H, I } = this, x = [...hidden, ...situ], h = new Float64Array(H), z = [0, 0, 0, 0], W = 2 * I, B = W + I * H, V = B + H, C = V + 4 * H, S = C + 4, D = S + H;
-    let size = f[D];
-    for (let i = 0; i < I; i++) { const v = (x[i] - f[i]) * f[I + i]; if (v) for (let k = 0; k < H; k++) h[k] += v * f[W + i * H + k]; }
-    for (let k = 0; k < H; k++) { const v = Math.max(0, h[k] + f[B + k]); for (let c = 0; c < 4; c++) z[c] += v * f[V + k * 4 + c]; size += v * f[S + k]; }
-    z[0] += f[D + 3] * Math.max(gap, f[D + 4]);
-    const m = Math.max(...z.map((v, c) => z[c] = v + f[C + c])), e = z.map(v => Math.exp(v - m)), s = e.reduce((a, b) => a + b);
-    const p = e.map(v => v / s);
-    return { p, score: p[0] * size + p[1] * f[D + 1] + p[2] * f[D + 2] };
+  of(hidden, situ, gap = 0, kind = 0) {
+    const { H, I, mu, sc } = this, x = [...hidden, ...situ].map((v, i) => (v - mu[i]) * sc[i]), z = this.shift.slice();
+    let size = 0;
+    for (const [W, b, V, c, S, d] of this.nets) {
+      const h = new Float64Array(b), K = this.nets.length;
+      for (let i = 0; i < I; i++) if (x[i]) for (let k = 0; k < H; k++) h[k] += x[i] * W[i * H + k];
+      for (let j = 0; j < 4; j++) z[j] += c[j] / K;
+      size += d[0] / K;
+      for (let k = 0; k < H; k++) if (h[k] > 0) { for (let j = 0; j < 4; j++) z[j] += h[k] * V[k * 4 + j] / K; size += h[k] * S[k] / K; }
+    }
+    z[0] += this.slope * Math.max(gap, this.low) + this.kind[kind];
+    const m = Math.max(...z), e = z.map(v => Math.exp(v - m)), s = e.reduce((a, b) => a + b), p = e.map(v => v / s);
+    return { p, score: p[0] * size + p[1] * this.loss + p[2] * this.others };
   }
-  /** Mean score of a player who deals in. */
-  get loss() { return this.f[this.f.length - 4]; }
 }
 
+const KIND = { play: 0, chi: 1, peng: 1, pass: 2, gang: 3, angang: 4, bugang: 5 };
 /** The hand after kong `a`, once for each tile the replacement could be: n unseen copies, f the hand with it drawn. */
 export function kongDraws(h, me, a) {
   const out = [];
@@ -89,9 +99,9 @@ const isKong = a => /gang/.test(decode(a).k);
 /** Winning, or the discards: what is weighed after a kong. */
 export const afterKong = f => f.options[f.turn].filter(a => a === A.HU || (a >= A.PLAY && a < A.CHI));
 
-export const AN_V = 4;
-/** Nothing left to compute. Version 3 lacks only the estimates for kongs. */
-export const complete = an => (an?.v ?? 0) >= AN_V || (an?.v === 3 && !an.d.some(x => isKong(x.a) || x.t.some(y => isKong(y[0]))));
+export const AN_V = 5;
+/** Nothing left to compute. */
+export const complete = an => (an?.v ?? 0) >= AN_V;
 /** tools: {rules, ai, risk, outcome}. A review made by an older version is completed, not repeated. */
 export async function analyze({ rules, ai, risk, outcome }, rec, onProgress = () => {}) {
   const jobs = [], old = rec.an?.shadow;
@@ -100,28 +110,33 @@ export async function analyze({ rules, ai, risk, outcome }, rec, onProgress = ()
     if (legal.length > 1) jobs.push({ obs: h.obs[rec.seat].slice(), legal: legal.slice(), act: c[rec.seat], k: h.stepNo ?? 0, own: h.phase === 'self' });
     h.stepNo = (h.stepNo ?? 0) + 1;
   });
-  const d = [], [w1, w2] = old ? [0.3, 0] : [0.25, 0.35];
-  for (const j of jobs) {
+  // The four parts run side by side; each network works through its own share.
+  const part = { choice: 0, shadow: old ? 1 : 0, risk: 0, after: 0 }, share = { choice: 0.15, shadow: 0.3, risk: 0.25, after: 0.3 };
+  const tick = (k, v) => { part[k] = v; onProgress(Object.keys(part).reduce((t, x) => t + share[x] * Math.min(1, part[x]), 0)); };
+  const each = (k, list, f) => { let n = 0; return Promise.all(list.map(async (x, i) => { const r = await f(x, i); tick(k, ++n / list.length); return r; })); };
+  const choices = each('choice', jobs, async j => {
     const p = await ai.probs(j.obs, j.legal, 2);
     const top = p.map((v, i) => [j.legal[i], v]).sort((a, b) => b[1] - a[1]);
-    d.push({ k: j.k, a: j.act, p: r3(p[j.legal.indexOf(j.act)]), t: top.slice(0, 5).map(([a, v]) => [a, r3(v)]) });
-    onProgress(d.length / jobs.length * w1);
-  }
+    return { k: j.k, a: j.act, p: r3(p[j.legal.indexOf(j.act)]), t: top.slice(0, 5).map(([a, v]) => [a, r3(v)]) };
+  });
   // Shadow game: all four seats are kdens, so the result is fixed by the walls alone.
-  let shadow = old;
-  if (!shadow) {
+  const play = async () => {
     const h = new Hand(rules, { quan: rec.quan, walls: unpackWalls(rec.walls) });
     let n = 0;
     while (h.phase !== 'end') {
-      const c = {};
-      for (const p of h.deciders()) c[p] = await ai.choose(h.obs[p], h.options[p], 2);
-      h.step(c);
-      onProgress(w1 + w2 * Math.min(1, ++n / 75));
+      const who = h.deciders(), a = await Promise.all(who.map(p => ai.choose(h.obs[p], h.options[p], 2)));
+      h.step(Object.fromEntries(who.map((p, i) => [p, a[i]])));
+      tick('shadow', ++n / 75);
     }
-    shadow = { moves: h.moves, result: h.result };
-  }
-  let v = AN_V;
-  try {
+    tick('shadow', 1);
+    return { moves: h.moves, result: h.result };
+  };
+  const estimates = async d => {
+    try { await estimate(d); return AN_V; } catch (e) {                        // keep the rest; tried again next time
+      console.warn(e); return 1;
+    }
+  };
+  const estimate = async d => {
     // For each discard worth comparing (kdens' five favourites and yours): the table just after it.
     const next = new Map(d.map((x, i) => [x.k, jobs[i].own && [...new Set([x.a, ...x.t.map(y => y[0])])].filter(a => a >= A.PLAY && a < A.CHI).map(a => a - A.PLAY)]));
     // And for each other choice: the points of a win, the table after letting the tile go, or the hand after taking it.
@@ -137,45 +152,49 @@ export async function analyze({ rules, ai, risk, outcome }, rec, onProgress = ()
     };
     let k = 0;
     replay(rules, rec, h => { const s = other.get(k); if (s && outcome) other.set(k, [...s].filter(a => a < A.PLAY || a >= A.CHI).map(a => look(h, a))); const l = next.get(k); if (l && outcome) next.set(k, l.map(t => ({ t, obs: viewAfter(h, rec.seat, t), situ: situation(rules, h, rec.seat, t) }))); k++; });
-    const after = async (obs, situ, gap) => outcome.of((await ai.logits(obs, 2)).hidden, situ, gap), r1 = x => Math.round(x * 10) / 10;
+    const after = async (obs, situ, kind) => outcome.of((await ai.logits(obs, 2, true)).hidden, situ, 0, KIND[kind]), r1 = x => Math.round(x * 10) / 10;
     // [chance of winning, expected score] once kdens has made its next choice from `legal`
-    const go = async (f, legal) => {
+    const go = async (f, legal, kind) => {
       const a = await ai.choose(f.obs[me], legal, 2), t = a - A.PLAY;
       if (a === A.HU) return [1, 3 * (8 + f.fan.total)];
-      const [q] = await risk.of(f.obs[me], [t]), o = await after(viewAfter(f, me, t), situation(rules, f, me, t));
+      const [[q], o] = await Promise.all([risk.of(f.obs[me], [t]), after(viewAfter(f, me, t), situation(rules, f, me, t), kind)]);
       return [(1 - q) * o.p[0], (1 - q) * o.score + q * outcome.loss];
     };
-    if (outcome) for (const [i, j] of jobs.entries()) {
-      d[i].c = [];
-      for (const c of other.get(j.k)) {
-        let w = 1, e = c.sure;
-        if (c.f) [w, e] = await go(c.f, c.f.options[me]);
-        else if (c.draws) {                                                    // the average over every tile that may come
-          let n = 0; w = e = 0;
-          for (const x of c.draws) { const [p, s] = await go(x.f, afterKong(x.f)); n += x.n; w += x.n * p; e += x.n * s; }
-          const q = c.rob == null ? 0 : robbed((await risk.of(j.obs, [c.rob]))[0]);    // only an added kong can be robbed
-          (d[i].q ??= []).push(c.a, r4(q));
-          w = (1 - q) * w / n; e = (1 - q) * e / n + q * outcome.loss;
-        } else if (c.obs) { const o = await after(c.obs, c.situ); w = o.p[0]; e = o.score; }
-        d[i].c.push(c.a, r3(w), r1(e));
-      }
-      onProgress(w1 + w2 + (1 - w1 - w2) * 0.4 * (i + 1) / jobs.length);
-    }
-    for (const [i, j] of jobs.entries()) if (j.own) {
-      const tiles = j.legal.filter(a => a >= A.PLAY && a < A.CHI).map(a => a - A.PLAY), r = await risk.of(j.obs, tiles);
-      d[i].r = tiles.flatMap((t, x) => [t, r4(r[x])]);
-      // You win only if the discard passes first.
-      if (outcome) {
-        const l = (await ai.logits(j.obs, 2))[0], best = Math.max(...tiles.map(t => l[A.PLAY + t]));
-        d[i].w = []; d[i].e = [];
-        for (const c of next.get(j.k)) {
-          const q = riskOf(d[i], c.t), o = await after(c.obs, c.situ, l[A.PLAY + c.t] - best);
-          d[i].w.push(c.t, r3((1 - q) * o.p[0])); d[i].e.push(c.t, r1((1 - q) * o.score + q * outcome.loss));
-        }
-      }
-      onProgress(w1 + w2 + (1 - w1 - w2) * (0.4 + 0.6 * (i + 1) / jobs.length));
-    }
-  } catch (e) { console.warn(e); v = 1; for (const x of d) { delete x.r; delete x.w; delete x.e; delete x.c; delete x.q; } }     // keep the rest; tried again next time
+    const choice = async (j, c) => {
+      let w = 1, e = c.sure, q = null;
+      if (c.f) [w, e] = await go(c.f, c.f.options[me], decode(c.a).k);
+      else if (c.draws) {                                                      // the average over every tile that may come
+        const all = await Promise.all(c.draws.map(x => go(x.f, afterKong(x.f), decode(c.a).k)));
+        q = c.rob == null ? 0 : robbed((await risk.of(j.obs, [c.rob]))[0]);    // only an added kong can be robbed
+        let n = 0; w = e = 0;
+        all.forEach(([p, s], i) => { const m = c.draws[i].n; n += m; w += m * p; e += m * s; });
+        w = (1 - q) * w / n; e = (1 - q) * e / n + q * outcome.loss;
+      } else if (c.obs) { const o = await after(c.obs, c.situ, 'pass'); w = o.p[0]; e = o.score; }
+      return { a: c.a, w: r3(w), e: r1(e), q };
+    };
+    const made = await each('after', jobs, async j => {
+      const x = {};
+      const rest = outcome && Promise.all(other.get(j.k).map(c => choice(j, c)));
+      const own = j.own && (async () => {
+        const tiles = j.legal.filter(a => a >= A.PLAY && a < A.CHI).map(a => a - A.PLAY), cut = outcome ? next.get(j.k) : [];
+        const [r, l, os] = await Promise.all([risk.of(j.obs, tiles), ai.logits(j.obs, 2), Promise.all(cut.map(c => ai.logits(c.obs, 2, true)))]);
+        x.r = tiles.flatMap((t, i) => [t, r4(r[i])]);
+        tick('risk', part.risk + 1 / Math.max(1, jobs.filter(y => y.own).length));
+        if (!outcome) return;
+        const best = Math.max(...tiles.map(t => l[0][A.PLAY + t]));
+        x.w = []; x.e = [];
+        cut.forEach((c, i) => {                                                // you win only if the discard passes first
+          const q = riskOf(x, c.t), o = outcome.of(os[i].hidden, c.situ, l[0][A.PLAY + c.t] - best);
+          x.w.push(c.t, r3((1 - q) * o.p[0])); x.e.push(c.t, r1((1 - q) * o.score + q * outcome.loss));
+        });
+      })();
+      const [cs] = await Promise.all([rest, own]);
+      if (outcome) { x.c = cs.flatMap(c => [c.a, c.w, c.e]); const k = cs.filter(c => c.q != null); if (k.length) x.q = k.flatMap(c => [c.a, r4(c.q)]); }
+      return x;
+    });
+    d.forEach((x, i) => Object.assign(x, made[i]));
+  };
+  const [d, shadow, v] = await Promise.all([choices, old ?? play(), choices.then(estimates)]);
   return { v, d, shadow };
 }
 const lookup = (l, t) => { if (l) for (let i = 0; i < l.length; i += 2) if (l[i] === t) return l[i + 1]; return null; };

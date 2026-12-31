@@ -1,11 +1,11 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=f83cf9bf';
-import { AI, Risk } from './ai.js?v=f83cf9bf';
-import { Store } from './store.js?v=f83cf9bf';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, Outcome, complete, unseen } from './analysis.js?v=f83cf9bf';
-import { compute, matches, describe, wilson } from './stats.js?v=f83cf9bf';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=f83cf9bf';
-import { REF } from './ref.js?v=f83cf9bf';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=f83cf9bf';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=46e04f06';
+import { AI, Risk } from './ai.js?v=46e04f06';
+import { Store } from './store.js?v=46e04f06';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, Outcome, complete, unseen } from './analysis.js?v=46e04f06';
+import { compute, matches, describe, wilson } from './stats.js?v=46e04f06';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=46e04f06';
+import { REF } from './ref.js?v=46e04f06';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=46e04f06';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -27,8 +27,10 @@ const cfg = { ...DEFAULTS, v: 0, ...ls.get('cfg', { v: 2 }) };
 if (cfg.v < 2) { Object.assign(cfg, { assist: false, numbers: false, v: 2 }); ls.set('cfg', cfg); }
 if (![80, 200, 700].includes(cfg.speed)) cfg.speed = 200;
 let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting = null, sel = null, range = 'all', shown = 20;
-const ai = new AI(() => { paintAI(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = 'f83cf9bf';   // set by tools/build_site.sh
+// Asks the browser not to throw away the downloaded networks and the records when space runs low.
+const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
+const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
+const VERSION = '46e04f06';   // set by tools/build_site.sh
 let outcomeNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -126,7 +128,7 @@ function aiStatus() {
   if (ai.state === 'ready') return `<p class="small soft">kdens3 準備完了${ai.ms ? `・1手 約${Math.round(ai.ms)}ミリ秒` : ''}</p>`;
   if (ai.state === 'error') return `<p class="small">AIを読み込めませんでした: ${esc(ai.error)}</p><button data-do="loadai">もう一度読み込む</button>`;
   const p = ai.progress.reduce((a, b) => a + b, 0) / 3;
-  return `<div class="bar"><i style="width:${p * 100}%"></i></div><p class="small soft num">kdens3を準備中 ${(p * 86).toFixed(0)} / 86 MB(初回だけ。Wi-Fi推奨)</p>`;
+  return `<div class="bar"><i style="width:${p * 100}%"></i></div><p class="small soft num">kdens3を準備中 ${(p * 73).toFixed(0)} / 73 MB(初回だけ。Wi-Fi推奨)</p>`;
 }
 function paintAI() { document.querySelectorAll('.aistat').forEach(e => { e.innerHTML = aiStatus(); }); }
 
@@ -227,7 +229,7 @@ const clean = r => JSON.parse(JSON.stringify(r));
 
 const analysing = new Map();
 async function tools() {
-  if (!outcomeNet) try { const f = await fetch(new URL('../outcome.bin?v=3', import.meta.url)); if (f.ok) outcomeNet = new Outcome(await f.arrayBuffer()); } catch { /* reviewed without it */ }
+  if (!outcomeNet) try { const f = await fetch(new URL('../outcome.bin?v=5', import.meta.url)); if (f.ok) outcomeNet = new Outcome(await f.arrayBuffer()); } catch { /* reviewed without it */ }
   return { rules, ai, risk, outcome: outcomeNet };
 }
 /** Runs the kdens review in the background, once per hand. */
@@ -646,7 +648,7 @@ function data() {
     <section><h2>リセット</h2><div class="btns"><button data-do="reset">牌譜と成績をすべて消す</button><button data-do="resetcfg">設定を初期状態に戻す</button></div></section>
     <section><h2>AI</h2><div class="aistat">${aiStatus()}</div>
       <p class="small soft">kdens3は、IJCAI 2026麻雀AI大会に出場した3モデルの平均で打つAIです(<a href="https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026">公開モデル</a>、MIT)。軽量化せず、そのままこの端末で動かしています。算番は<a href="https://github.com/ailab-pku/PyMahjongGB">PyMahjongGB</a>と同じ計算部品です。</p>
-      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率、「期待点」はその局の平均的な得点の見込みです。和了率と期待点は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。期待点の1〜2点の差は誤差の範囲なので、目安にしてください。</p><p class="small soft">アプリの版: ${VERSION}</p></section></div>`;
+      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率、「期待点」はその局の平均的な得点の見込みです。和了率と期待点は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。和了率と期待点は、平均では実際とよく合いますが、1局面ごとには和了率で12ポイント、期待点で8点ほどの誤差があります。数点の差は目安にしてください。</p><p class="small soft">アプリの版: ${VERSION}</p></section></div>`;
 }
 async function saveFile(name, obj) {
   const text = JSON.stringify(obj);

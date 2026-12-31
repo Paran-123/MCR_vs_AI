@@ -1,5 +1,5 @@
 // One network per worker: a kdens student, or the deal-in model. Weights are fetched once (with progress) and kept in IndexedDB.
-import { Net, weightBytes } from './net-core.js?v=f83cf9bf';
+import { Net, weightBytes } from './net-core.js?v=46e04f06';
 let net, first, WEIGHT_BYTES;
 
 const idb = () => new Promise((ok, no) => {
@@ -18,13 +18,16 @@ async function weights(url, key) {
   } catch { /* storage blocked: just download */ }
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  const buf = new Uint8Array(WEIGHT_BYTES), rd = res.body.getReader();
+  const packed = url.endsWith('.z'), buf = new Uint8Array(WEIGHT_BYTES), half = WEIGHT_BYTES / 2;
+  const rd = (packed ? res.body.pipeThrough(new DecompressionStream('deflate')) : res.body).getReader();
   let n = 0, sent = 0;
   for (;;) {
     const { done, value } = await rd.read();
     if (done) break;
     if (n + value.length > WEIGHT_BYTES) throw new Error('モデルファイルのサイズが不正です');
-    buf.set(value, n); n += value.length;
+    if (packed) for (let i = 0, k = n; i < value.length; i++, k++) buf[k < half ? 2 * k + 1 : 2 * (k - half)] = value[i];   // high bytes first, then low: tools/pack_weights.py
+    else buf.set(value, n);
+    n += value.length;
     if (n - sent > 3e5) { postMessage({ progress: n / WEIGHT_BYTES }); sent = n; }
   }
   if (n !== WEIGHT_BYTES) throw new Error('モデルのダウンロードが途中で切れました');
