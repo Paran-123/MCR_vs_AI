@@ -1,6 +1,6 @@
 // Pure statistics over saved hands. A hand record's scores are indexed by seat wind; rec.seat is the player.
-import { summary } from './analysis.js?v=0a642f49';
-import { replay } from './engine.js?v=0a642f49';
+import { summary } from './analysis.js?v=40a198f0';
+import { replay } from './engine.js?v=40a198f0';
 
 export function describe(xs) {
   const n = xs.length;
