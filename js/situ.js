@@ -1,8 +1,8 @@
 // Strong and weak situations: where a player's choices fall behind kdens more, or less, than in the rest of their play.
-import { A, decode, replay } from './engine.js?v=66e43771';
-import { scoreOf, choiceOf, riskOf, unseen } from './analysis.js?v=66e43771';
-import { distances, AIMS } from './yaku.js?v=66e43771';
-import { tP } from './stats.js?v=66e43771';
+import { A, decode, replay } from './engine.js?v=16bad869';
+import { scoreOf, choiceOf, riskOf, unseen } from './analysis.js?v=16bad869';
+import { distances, AIMS } from './yaku.js?v=16bad869';
+import { tP } from './stats.js?v=16bad869';
 
 /** Ways to divide discards (0) and decisions on other players' tiles (1). Every decision is in one group of each division, or in none. */
 export const SPLITS = [
@@ -84,7 +84,8 @@ function marks(rules, h, me, x) {
   }
   return mine && { ...mine, alts, at };
 }
-const cache = new Map();
+/** Rows per hand, kept because they are slow to find; the owner's page also keeps them between visits. */
+export const cache = new Map();
 /** The decisions of one reviewed hand: {k, kind, same, top, act, best, p, loss, diff, groups}; loss in expected points, null when it was not estimated. */
 export function spots(rules, rec) {
   const id = (rec.player ?? '') + rec.id + ':' + rec.an.v, old = cache.get(id);

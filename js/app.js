@@ -1,15 +1,15 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=66e43771';
-import { AI, Risk } from './ai.js?v=66e43771';
-import { Store } from './store.js?v=66e43771';
-import { Calls } from './calls.js?v=66e43771';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=66e43771';
-import { compute, matches, describe, wilson } from './stats.js?v=66e43771';
-import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=66e43771';
-import { AIMS, MEANS } from './yaku.js?v=66e43771';
-import { Collect } from './collect.js?v=66e43771';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=66e43771';
-import { REF } from './ref.js?v=66e43771';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=66e43771';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=16bad869';
+import { AI, Risk } from './ai.js?v=16bad869';
+import { Store } from './store.js?v=16bad869';
+import { Calls } from './calls.js?v=16bad869';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=16bad869';
+import { compute, matches, describe, wilson } from './stats.js?v=16bad869';
+import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=16bad869';
+import { AIMS, MEANS } from './yaku.js?v=16bad869';
+import { Collect } from './collect.js?v=16bad869';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=16bad869';
+import { REF } from './ref.js?v=16bad869';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=16bad869';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,7 +34,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = '66e43771';   // set by tools/build_site.sh
+const VERSION = '16bad869';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 

@@ -23,6 +23,7 @@ export function decode(a) {
 
 /** Fan and shanten calculator on top of mcr.wasm. */
 export class Rules {
+  known = new Map();
   constructor(instance) {
     this.x = instance.exports;
     this.io = this.x.io_ptr(); this.fp = this.x.fan_ptr(); this.up = this.x.useful_ptr();
@@ -50,13 +51,19 @@ export class Rules {
     return { total, list };
   }
   /** Shanten of 13/10/7/4/1 standing tiles (0 = ready) and the tiles that improve it. */
+  /** The same hands come up again and again in an analysis, so answers are kept (do not change what is returned). */
   shanten(hand) {
+    const key = String.fromCharCode(...hand.slice().sort((a, b) => a - b)), old = this.known.get(key);
+    if (old) return old;
     const io = new Int32Array(this.x.memory.buffer, this.io, 64);
     io[13] = hand.length;
     hand.forEach((t, i) => { io[14 + i] = t; });
     const n = this.x.shanten(), u = new Uint8Array(this.x.memory.buffer, this.up, 34), useful = [];
     for (let i = 0; i < 34; i++) if (u[i]) useful.push(i);
-    return { n, useful };
+    const out = { n, useful };
+    if (this.known.size > 50000) this.known.clear();
+    this.known.set(key, out);
+    return out;
   }
 }
 

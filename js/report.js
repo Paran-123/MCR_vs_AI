@@ -1,9 +1,10 @@
-// The owner's report on everybody who plays on the public site (shown by owner.html, after signing in).
-import { Hand, unpackWalls } from './engine.js?v=66e43771';
-import { describe, wilson, compute, matches } from './stats.js?v=66e43771';
-import { FAN_JP, FAN_PT, WIND } from './tiles.js?v=66e43771';
-import { compare, flow, groups, pace } from './deep.js?v=66e43771';
-import { situations, spots, habits } from './situ.js?v=66e43771';
+// What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
+// Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
+import { Hand, unpackWalls } from './engine.js?v=16bad869';
+import { describe, wilson, compute, matches, facts, fisherP, tP } from './stats.js?v=16bad869';
+import { FAN_JP, FAN_PT } from './tiles.js?v=16bad869';
+import { METRICS, FLOW, pace } from './deep.js?v=16bad869';
+import { situations, spots, habits } from './situ.js?v=16bad869';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */
@@ -33,13 +34,7 @@ export async function clean(rules, rows, tell) {
   for (const h of hs) h.player = root(h.player);
   return { hs: hs.sort((a, b) => a.at - b.at), bad };
 }
-const mean = x => x.reduce((a, b) => a + b, 0) / x.length, pc = (x, d = 1) => x == null ? '–' : (x * 100).toFixed(d) + '%', sg = (x, d = 1) => x == null ? '–' : (x > 0 ? '+' : '') + x.toFixed(d);
-/** Mean over hands with an error that allows for players differing (sum of residuals per player). */
-function clustered(y, who) {
-  const m = mean(y), s = new Map(); y.forEach((v, i) => s.set(who[i], (s.get(who[i]) || 0) + v - m));
-  const k = s.size, v = [...s.values()].reduce((a, b) => a + b * b, 0);
-  return { n: y.length, k, mean: m, se: k > 1 ? Math.sqrt(v * k / (k - 1)) / y.length : null };
-}
+const mean = x => x.reduce((a, b) => a + b, 0) / x.length;
 /** Scores with the luck of the tiles taken out where a review is there: kdens' score on the same walls averages 0. */
 export function lucky(hs) {
   const an = hs.filter(h => h.an), y = an.map(h => h.result.scores[h.seat]), s = an.map(h => h.an.s ?? h.an.shadow.result.scores[h.seat]);
@@ -69,60 +64,160 @@ export function people(hs) {
   const P = new Map(); for (const h of hs) { if (!P.has(h.player)) P.set(h.player, []); P.get(h.player).push(h); }
   return [...P].map(([id, l]) => ({ id, l, days: new Set(l.map(h => day(h.at))) })).sort((a, b) => b.l.length - a.l.length || (a.id < b.id ? -1 : 1)).map((p, i) => ({ ...p, name: 'P' + (i + 1) }));
 }
-export const DEEP = 2000;
-/** hs: cleaned hands. Text in a small Markdown (##, tables, **bold**). names: id -> short name. */
-export async function report(rules, hs, { names, bad = 0, one = false, tell } = {}) {
-  const out = [], say = (...x) => out.push(...x), players = people(hs), tag = names ?? new Map(players.map(p => [p.id, p.name])), n = hs.length;
-  say('## 参加', `対局データを送っている人 ${players.length}人、${n}局(検討済み${hs.filter(h => h.an).length}局${bad ? `、再現できず除いた局${bad}` : ''})。`);
-  if (!n) return out.join('\n');
-  const c = players.map(p => p.l.length).sort((a, b) => a - b), back = players.filter(p => p.days.size > 1).length;
-  say(`1人あたり 中央値${c[c.length >> 1]}局、最多${c.at(-1)}局。別の日にも打った人 ${back}/${players.length}(${pc(wilson(back, players.length).lo, 0)}〜${pc(wilson(back, players.length).hi, 0)})。`);
-
-  const who = hs.map(h => h.player), L = lucky(hs), raw = clustered(hs.map(h => h.result.scores[h.seat]), who), adj = clustered(hs.map(L.score), who), sk = skill(players.map(p => ({ id: p.id, y: p.l.map(L.score) })));
-  const line = (t, x) => `| ${t} | ${sg(x.mean)} | ${x.se == null ? '–' : `${sg(x.mean - 1.96 * x.se)} 〜 ${sg(x.mean + 1.96 * x.se)}`} |`;
-  say('', '## kdensと比べた強さ(1局あたりの点。0が互角)', '| 見方 | 平均 | 95%の範囲 |', '|---|---|---|', line('実際の点数(局ごとに平均)', raw), line(`牌の運を差し引いた点数`, adj));
-  if (sk) say(line(`1人1人を同じ重みに近づけた平均(${sk.k}人、5局以上)`, { mean: sk.mu, se: sk.se }));
-  if (players.length < 10) say('', `注意: ${players.length}人しかいないので、範囲は狭めに出ています。「全プレイヤー」の傾向とはまだ言えません。`);
-  if (sk) {
-    say('', `プレイヤーどうしの実力の散らばり(標準偏差)は1局${sk.tau.toFixed(1)}点と推定され、95%の範囲は${sk.lo.toFixed(1)}〜${sk.hi.toFixed(1)}点です。1局の運による散らばりは${sk.sd.toFixed(0)}点です。`,
-      '', '| 人 | 局数 | そのままの平均 | 実力の推定 | 95%の範囲 |', '|---|---|---|---|---|', ...sk.list.slice(0, 30).map(p => `| ${tag.get(p.id)} | ${p.n} | ${sg(p.raw)} | ${sg(p.est)} | ${sg(p.est - 1.96 * p.sd)} 〜 ${sg(p.est + 1.96 * p.sd)} |`), '', '推定は、局数の少ない人ほど全体の平均に寄せています。');
-  }
-  const m = compare(rules, hs), v = (x, y) => y == null ? '–' : x.kind === 'r' ? pc(y) : y.toFixed(x.d);
-  say('', '## 打ち方(全プレイヤー対kdens)', '| 項目 | プレイヤー | kdens | 判定 |', '|---|---|---|---|', ...m.map(x => `| ${x.name} | ${v(x, x.me)} | ${v(x, x.ai)} | ${x.name === '配牌の向聴数' ? '運' : x.sure ? '確か' : x.hint ? '傾向' : '不明'} |`));
-  const top = players[0].l.length / n; if (top > 0.3) say('', `注意: 1人が全体の${pc(top, 0)}を打っているので、この表はその人の打ち方に引っ張られています。`);
-  const f = flow(hs); say('', '## 点差が生まれた所(1局あたり)', '| 内訳 | プレイヤー | kdens | 差 | 差の95%の範囲 |', '|---|---|---|---|---|', ...f.map(x => `| ${x.name} | ${sg(x.me)} | ${sg(x.ai)} | ${sg(x.me - x.ai)} | ${sg(x.diff.lo)} 〜 ${sg(x.diff.hi)} |`));
-
-  await pause();
-  const s = compute(hs.map(h => ({ ...h, an: undefined }))), rr = x => x.n ? `${pc(x.r)}(${pc(x.lo, 0)}〜${pc(x.hi, 0)})` : '–', share = (a, b) => b ? pc(a / b) : '–';
-  say('', '## 和了したときの役', `プレイヤーの全${s.wins}和了、kdens 3人の全${s.aiWins}和了のうち、その役が付いた割合です。`);
-  if (s.wins + s.aiWins) { const k = s.fans.length; say('| 役 | 番 | プレイヤー | kdens | 判定 |', '|---|---|---|---|---|', ...s.fans.sort((a, b) => (b.me / (s.wins || 1) + b.ai / (s.aiWins || 1)) - (a.me / (s.wins || 1) + a.ai / (s.aiWins || 1))).map(f => `| ${FAN_JP[f.id]} | ${FAN_PT[f.id]} | ${share(f.me, s.wins)}(${f.me}) | ${share(f.ai, s.aiWins)}(${f.ai}) | ${f.p * k < 0.05 ? '確か' : f.p < 0.05 ? '傾向' : '不明'} |`));
-    say('', '## 和了の大きさ', '| 番数 | プレイヤー | kdens |', '|---|---|---|', ...s.bands.map(b => `| ${b.b > 99 ? b.a + '番以上' : `${b.a}〜${b.b}番`} | ${share(b.me, s.wins)}(${b.me}) | ${share(b.ai, s.aiWins)}(${b.ai}) |`)); }
-  const R1 = pace(rules, hs, 'ready'), W1 = pace(rules, hs, 'win'); say('', '## 速さ', 'その巡目までに聴牌・和了した局の割合です。', '', '| 巡目 | 聴牌 プレイヤー | 聴牌 kdens | 和了 プレイヤー | 和了 kdens |', '|---|---|---|---|---|', ...[3, 6, 9, 12, 15, 20].map(t => `| ${t === 20 ? '最後' : t} | ${R1[0][t].toFixed(1)}% | ${R1[1][t].toFixed(1)}% | ${W1[0][t].toFixed(1)}% | ${W1[1][t].toFixed(1)}% |`));
-  for (const [title, names, of] of [['配牌の向聴数ごとの結果', ['2以下', '3', '4', '5以上'], f => Math.max(0, Math.min(3, f.start - 2))], ['鳴いた回数ごとの結果', ['0回', '1回', '2回', '3回以上'], f => Math.min(3, f.open)]])
-    say('', `## ${title}`, '| 区分 | 局数 | 和了率 | kdensの和了率 | 放銃率 | kdensの放銃率 | 1局平均 |', '|---|---|---|---|---|---|---|', ...groups(rules, hs, names, of).map(g => `| ${g.name} | ${g.me.n} | ${rr(g.me.win)} | ${rr(g.ai.win)} | ${rr(g.me.lose)} | ${rr(g.ai.lose)} | ${g.me.n ? sg(g.me.score.mean) : '–'} |`));
-  // Each player for themselves
-  const agree = l => { const q = l.filter(h => h.an).slice(-300).flatMap(h => spots(rules, h)); return q.length ? pc(q.filter(x => x.same).length / q.length) : '–'; }, full = matches(hs).filter(m => m.done && m.len > 1);
-  if (!one) { const rows = []; for (const p of players.slice(0, 50)) { const c = compute(p.l.map(h => ({ ...h, an: undefined }))); rows.push(`| ${tag.get(p.id)} | ${p.l.length} | ${sg(c.score.mean)} | ${pc(c.win.me.r)} | ${pc(c.dealin.me.r)} | ${c.winFan.me == null ? '–' : c.winFan.me.toFixed(1)} | ${agree(p.l)} | ${p.days.size} | ${day(p.l.at(-1).at)} |`); await pause(); tell?.(0); }
-    say('', '## 1人ずつの成績', players.length > 50 ? '局数の多い50人です。' : '', '| 人 | 局数 | 1局平均 | 和了率 | 放銃率 | 和了の番数 | kdensとの一致率 | 打った日数 | 最後の日 |', '|---|---|---|---|---|---|---|---|---|', ...rows); }
-  // When, how long and where they sat
-  const cut = (title, label, names, of, l = hs, tail = []) => { const g = names.map(() => []); for (const h of l) { const i = of(h); if (i >= 0) g[i].push(h); } say('', `## ${title}`, `| ${label} | 局数 | 人数 | 和了率 | 1局平均 | 95%の範囲 |`, '|---|---|---|---|---|---|', ...names.map((n, i) => { const x = g[i], c = x.length ? clustered(x.map(h => h.result.scores[h.seat]), x.map(h => h.player)) : null, d = x.length > 1 ? describe(x.map(h => h.result.scores[h.seat])) : null, se = c && Math.max(c.se ?? 0, d ? d.sd / Math.sqrt(x.length) : 0); return `| ${n} | ${x.length} | ${new Set(x.map(h => h.player)).size} | ${x.length ? pc(x.filter(h => h.result.winner === h.seat).length / x.length) : '–'} | ${c ? sg(c.mean) : '–'} | ${se ? `${sg(c.mean - 1.96 * se)} 〜 ${sg(c.mean + 1.96 * se)}` : '–'} |`; }), ...tail); };
-  const jst = h => new Date(h.at + 9 * 36e5);
-  cut('席ごとの結果', '席', WIND, h => h.seat); cut('対局の長さごとの結果', '長さ', ['1局', '4局', '16局'], h => [1, 4, 16].indexOf(h.len));
-  cut('時間帯(日本時間)', '時間', ['0〜5時', '6〜11時', '12〜17時', '18〜23時'], h => jst(h).getUTCHours() / 6 | 0); cut('曜日', '曜日', [...'月火水木金土日'], h => (jst(h).getUTCDay() + 6) % 7);
-  const D = [...new Set(hs.map(h => day(h.at)))].sort().slice(-30).reverse(), by = new Map(D.map(d => [d, []])); for (const h of hs) by.get(day(h.at))?.push(h);
-  say('', '## 日ごとの対局(最近の30日分)', '| 日 | 打った人 | 局数 | 1局平均 |', '|---|---|---|---|', ...D.map(d => `| ${d} | ${new Set(by.get(d).map(h => h.player)).size} | ${by.get(d).length} | ${sg(mean(by.get(d).map(h => h.result.scores[h.seat])))} |`));
-  if (full.length) say('', '## 4局・16局の対局の順位', `最後まで打った${full.length}対局。`, '', '| 順位 | 回数 | 割合 |', '|---|---|---|', ...[1, 2, 3, 4].map(r => { const k = full.filter(m => m.rank === r).length; return `| ${r}位 | ${k} | ${rr(wilson(k, full.length))} |`; }));
-
-  const an = hs.filter(h => h.an).slice(-DEEP);
-  await each(an, h => spots(rules, h), tell);
-  if (an.length) {
-    const many = new Set(an.map(h => h.player)).size >= 15, S = situations(rules, an, many ? h => h.player : undefined), R = an.flatMap(h => spots(rules, h)), same = R.filter(r => r.same).length;
-    say('', `## 得意・苦手な局面(最近の検討済み${an.length}局、kdensとの一致率${pc(same / R.length)})`, many ? '誤差は人ごとにまとめて計算しています。' : '人数が15人未満なので、誤差は局ごとにまとめています。打っている人たちについての結果で、プレイヤー一般の傾向とは言えません。', '', '| 局面 | 手数 | 一致率 | 同じ難しさのほかの場面 | 差 | 判定 |', '|---|---|---|---|---|---|',
-      ...S.filter(o => o.p != null).sort((a, b) => a.p - b.p).map(o => `| ${o.name} | ${o.n} | ${pc(o.same)} | ${pc(o.expect)} | ${sg(o.diff * 100)} | ${o.sure ? o.diff < 0 ? '**苦手**' : '**得意**' : o.hint ? '傾向' : '不明'} |`));
-    const H = habits(rules, an, many ? h => h.player : undefined), name = o => o.fan ? (o.fan === 34 ? '全不靠・組合龍' : o.fan === 49 ? '混一色・清一色' : FAN_JP[o.fan]) + (o.dir > 0 ? 'の見落とし' : 'へのこだわり') : o.text[0];
-    say('', '## kdensとのずれの癖', '| 癖 | 回数 | 逆 | 判定 |', '|---|---|---|---|', ...H.list.filter(o => o.p != null).sort((a, b) => a.p - b.p).map(o => `| ${name(o)} | ${o.dir > 0 ? o.more : o.less} | ${o.dir > 0 ? o.less : o.more} | ${o.sure ? '**確か**' : o.hint ? '傾向' : '不明'} |`));
-    const half = players.map(p => p.l.filter(h => h.an)).filter(l => l.length >= 10).map(l => { const q = l.map(h => { const r = spots(rules, h); return [r.filter(x => x.same).length - r.reduce((t, x) => t + x.top, 0), r.length]; }), k = q.length >> 1, e = x => x.reduce((t, y) => t + y[0], 0) / Math.max(1, x.reduce((t, y) => t + y[1], 0)); return e(q.slice(k)) - e(q.slice(0, k)); });
-    if (half.length >= 5) { const d = describe(half); say('', `## 打つほどkdensに近づいているか`, `10局以上検討した${half.length}人の、前半から後半への一致率の変化は平均${sg(d.mean * 100)}ポイント(95%の範囲 ${sg(d.lo * 100)} 〜 ${sg(d.hi * 100)}、p=${d.p.toFixed(3)})。難しさはそろえてあります。`); }
-  }
-  return out.join('\n');
+/** t for a two-sided level. */
+export function tOf(v, a = 0.05) { let lo = 0, hi = 2000; for (let i = 0; i < 70; i++) { const m = (lo + hi) / 2; tP(m, v) > a ? lo = m : hi = m; } return lo; }
+/** Holm over everything in the list with a p: with many comparisons some look special by chance. level: 'sure', 'hint', 'open', or 'few' without a p. */
+export function judge(list) {
+  let top = 0; const t = list.filter(x => x.p != null).sort((a, b) => a.p - b.p);
+  t.forEach((x, i) => { top = Math.max(top, Math.min(1, x.p * (t.length - i))); x.adj = top; x.level = top < 0.05 ? 'sure' : x.p < 0.05 ? 'hint' : 'open'; });
+  for (const x of list) x.level ??= 'few';
+  return list;
 }
+/** People as the unit of error, once there are enough of them and no few play nearly everything; before that hands, and then only about these people. */
+export function unit(hs) {
+  const n = new Map(); for (const h of hs) n.set(h.player, (n.get(h.player) || 0) + 1);
+  const eff = hs.length ** 2 / ([...n.values()].reduce((t, x) => t + x * x, 0) || 1), many = n.size >= 10 && eff >= 5;
+  return { many, eff, k: n.size, of: many ? h => h.player : h => h };
+}
+/** rows: [cluster, a, b, c, d]. a/b against c/d (without c, d: against 0), with the error from leaving out one cluster at a time. */
+export function gap(rows) {
+  const by = new Map(), T = [0, 0, 0, 0], two = rows[0]?.length > 3; let n2 = 0, n = 0;
+  for (const [c, ...x] of rows) { let g = by.get(c); if (!g) by.set(c, g = [0, 0, 0, 0]); for (let i = 0; i < x.length; i++) { g[i] += +x[i]; T[i] += +x[i]; } }
+  const f = (a, b, c, d) => a / b - (two ? c / d : 0), out = { me: T[1] ? T[0] / T[1] : null, ai: two && T[3] ? T[2] / T[3] : null, n: T[1], m: T[3], got: T[0], its: T[2], diff: null, se: null };
+  if (!T[1] || two && !T[3]) return out;
+  out.diff = f(...T);
+  const e = []; for (const g of by.values()) { const x = T.map((t, i) => t - g[i]); if (!x[1] || two && !x[3]) return out; e.push(f(...x)); const w = g[1] + g[3]; n += w; n2 += w * w; }
+  const k = e.length, m = mean(e); if (k < 2) return out;
+  out.se = Math.sqrt((k - 1) / k * e.reduce((t, x) => t + (x - m) ** 2, 0));
+  const v = Math.max(1, Math.min(k, n * n / n2) - 1), t = tOf(v); out.lo = out.diff - t * out.se; out.hi = out.diff + t * out.se; out.pv = out.se > 0 ? tP(out.diff / out.se, v) : 1;
+  return out;
+}
+
+/** How strong: the average player against kdens, how far players differ, and everybody's own estimate. */
+export function strength(hs) {
+  const P = people(hs), U = unit(hs), L = lucky(hs), sk = P.length > 1 ? skill(P.map(p => ({ id: p.id, y: p.l.map(L.score) }))) : null;
+  const raw = gap(hs.map(h => [U.of(h), h.result.scores[h.seat], 1])), adj = gap(hs.map(h => [U.of(h), L.score(h), 1]));
+  // one person, or a few: the average over their hands, drawn towards 0 (kdens' level) as in the app
+  let head = null;
+  if (U.many && sk && sk.k >= 10) head = { kind: 'people', mean: sk.mu, lo: sk.mu - 1.96 * sk.se, hi: sk.mu + 1.96 * sk.se, se: sk.se };
+  else if (adj.se && hs.length >= 20) { const k = P.length === 1 ? 9 / (9 + adj.se ** 2) : 1, m = k * adj.diff, d = (adj.hi - adj.diff) * Math.sqrt(k); head = { kind: P.length === 1 ? 'one' : 'these', mean: m, lo: m - d, hi: m + d, se: adj.se * Math.sqrt(k) }; }
+  const f = FLOW.map((name, i) => ({ name, ...gap(hs.map(h => { const x = part(h, h.seat), y = [1, 2, 3].map(j => part(h, (h.seat + j) % 4)); return [U.of(h), x[i], 1, y.reduce((t, q) => t + q[i], 0), 3]; })) }));
+  for (const x of f) if (hs.length >= 30 && x.se) x.p = x.pv;
+  return { U, sk, raw, adj, head, b: L.b, reviewed: hs.filter(h => h.an).length, n: hs.length, flow: judge(f), cuts: cuts(hs, L.score), learn: learn(P, L.score) };
+}
+/** One seat's points of a hand, by where they came from (the order of FLOW). */
+function part(h, s) { const r = h.result, x = [0, 0, 0, 0, 0], v = r.scores[s]; if (r.type === 'draw') return x; x[r.winner === s ? r.type === 'tsumo' ? 0 : 1 : r.type === 'tsumo' ? 3 : r.from === s ? 2 : 4] = v; return x; }
+
+function inverse(A) {
+  const n = A.length, M = A.map((r, i) => [...r, ...r.map((_, j) => +(i === j))]);
+  for (let i = 0; i < n; i++) { let p = i; for (let j = i + 1; j < n; j++) if (Math.abs(M[j][i]) > Math.abs(M[p][i])) p = j; if (Math.abs(M[p][i]) < 1e-9) return null; [M[i], M[p]] = [M[p], M[i]]; const d = M[i][i]; for (let k = 0; k < 2 * n; k++) M[i][k] /= d; for (let j = 0; j < n; j++) if (j !== i) { const q = M[j][i]; for (let k = 0; k < 2 * n; k++) M[j][k] -= q * M[i][k]; } }
+  return M.map(r => r.slice(n));
+}
+/** Do results differ between groups of hands when each person is compared with themselves only? p: groups reshuffled within every person. */
+export function within(ys, who, g, names, runs = 1000) {
+  const k = names.length, N = ys.length, P = new Map(); who.forEach((w, i) => { if (!P.has(w)) P.set(w, []); P.get(w).push(i); });
+  const r = new Float64Array(N), n = new Array(k).fill(0), A = Array.from({ length: k }, () => new Array(k).fill(0)), b = new Array(k).fill(0), raw = names.map(() => 0);
+  for (const l of P.values()) { const m = l.reduce((t, i) => t + ys[i], 0) / l.length, c = new Array(k).fill(0); for (const i of l) { r[i] = ys[i] - m; c[g[i]]++; } for (let a = 0; a < k; a++) { A[a][a] += c[a]; for (let q = 0; q < k; q++) A[a][q] -= c[a] * c[q] / l.length; } }
+  for (let i = 0; i < N; i++) { n[g[i]]++; b[g[i]] += r[i]; raw[g[i]] += ys[i]; }
+  const use = names.map((_, i) => i).filter(i => n[i] >= 10), rows = names.map((name, i) => ({ name, n: n[i], people: new Set(who.filter((_, j) => g[j] === i)).size, raw: n[i] ? raw[i] / n[i] : null }));
+  if (use.length < 2 || N < 60) return { rows, p: null };
+  const B = inverse(use.map(a => use.map(q => A[a][q] + n[a] * n[q] / N))), x = B && use.map((_, a) => use.reduce((t, q, j) => t + B[a][j] * b[q], 0));
+  if (!B) return { rows, p: null };
+  const df = N - P.size - use.length + 1, s2 = Math.max(0, r.reduce((t, v) => t + v * v, 0) - x.reduce((t, v, a) => t + v * b[use[a]], 0)) / df, t = tOf(df);
+  use.forEach((q, a) => { let v = 0; for (let i = 0; i < use.length; i++) for (let j = 0; j < use.length; j++) v += B[a][i] * A[use[i]][use[j]] * B[j][a]; const e = t * Math.sqrt(Math.max(0, v * s2)); Object.assign(rows[q], { diff: x[a], lo: x[a] - e, hi: x[a] + e }); });
+  const stat = l => { const z = new Float64Array(k); for (let i = 0; i < N; i++) z[l[i]] += r[i]; let t = 0; for (const a of use) t += z[a] * z[a] / n[a]; return t; }, real = stat(g), q = Int8Array.from(g), L = [...P.values()].filter(l => l.length > 1);
+  let hit = 0, s = 20270101; const rnd = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 2 ** 32; };
+  for (let u = 0; u < runs; u++) { for (const l of L) for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)), t = q[l[i]]; q[l[i]] = q[l[j]]; q[l[j]] = t; } if (stat(q) >= real * (1 - 1e-12)) hit++; }
+  return { rows, p: (1 + hit) / (1 + runs) };
+}
+const jst = h => new Date(h.at + 9 * 36e5);
+export const CUTS = [['席', ['東', '南', '西', '北'], h => h.seat], ['対局の長さ', ['1局', '4局', '16局'], h => h.len === 1 ? 0 : h.len === 4 ? 1 : 2], ['時間帯', ['0〜5時', '6〜11時', '12〜17時', '18〜23時'], h => jst(h).getUTCHours() / 6 | 0], ['曜日', [...'月火水木金土日'], h => (jst(h).getUTCDay() + 6) % 7]];
+function cuts(hs, score) { const y = hs.map(score), w = hs.map(h => h.player), runs = Math.max(400, Math.min(2000, Math.round(4e6 / (hs.length || 1)))); return judge(CUTS.map(([name, names, of]) => ({ name, ...within(y, w, hs.map(of), names, runs) }))); }
+
+/** What changes as people play more: the slope on doublings of their own hand count, each person against themselves. */
+function slope(groups) {
+  const g = groups.filter(l => l.length >= 15); if (g.length < 8) return null;
+  const rows = g.map((l, c) => { const x = l.map((_, i) => Math.log2(i + 1)), mx = mean(x), my = mean(l); return [c, l.reduce((t, v, i) => t + (x[i] - mx) * (v - my), 0), x.reduce((t, v) => t + (v - mx) ** 2, 0)]; }), o = gap(rows);
+  return o.se ? { ...o, k: g.length, p: o.pv } : null;
+}
+function learn(P, score) { const q = [{ name: '牌の運を除いた点数', unit: '点', ...slope(P.map(p => p.l.map(score))) }]; return judge(q); }
+/** Which ways of playing go with good results across people. Both come from different hands of each person, so a lucky hand cannot tie them together. */
+export function pairs(xs, runs = 2000) {   // xs: per person [trait in odd hands, score in even hands, trait in even hands, score in odd hands]
+  const rank = v => { const o = v.map((x, i) => [x, i]).sort((a, b) => a[0] - b[0]), r = []; for (let i = 0; i < o.length;) { let j = i; while (j < o.length && o[j][0] === o[i][0]) j++; for (let q = i; q < j; q++) r[o[q][1]] = (i + j - 1) / 2; i = j; } const m = mean(r), d = Math.sqrt(r.reduce((t, x) => t + (x - m) ** 2, 0)) || 1; return r.map(x => (x - m) / d); };
+  const c = [0, 1, 2, 3].map(i => rank(xs.map(x => x[i]))), n = xs.length, f = o => { let t = 0; for (let i = 0; i < n; i++) t += c[0][i] * c[1][o[i]] + c[2][i] * c[3][o[i]]; return t / 2; }, o = xs.map((_, i) => i), real = f(o);
+  let hit = 0, s = 777; for (let u = 0; u < runs; u++) { for (let i = n - 1; i > 0; i--) { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; const j = (s >>> 0) % (i + 1), t = o[i]; o[i] = o[j]; o[j] = t; } if (Math.abs(f(o)) >= Math.abs(real) - 1e-12) hit++; }
+  return { r: real, p: (1 + hit) / (1 + runs) };
+}
+export const TRAITS = [['鳴く割合', (h, f) => f.open > 0], ['聴牌できた割合', (h, f) => f.ready != null], ['和了の番数', h => h.result.winner === h.seat ? h.result.fan : null], ['放銃の割合', h => h.result.type === 'ron' && h.result.from === h.seat], ['kdensとの一致率', (h, f, rules) => { const r = h.an && spots(rules, h); return r?.length ? r.filter(x => x.same).length / r.length : null; }]];
+let RULES = null;
+/** Slow when reviews are there: call it after `weak`. */
+export function links(hs) {
+  const P = people(hs), { score } = lucky(hs);
+  const use = P.filter(p => p.l.length >= 20); if (use.length < 12) return { k: use.length, list: null };
+  const half = (l, o) => l.filter((_, i) => i % 2 === o), av = (l, f) => { const v = l.map(f).filter(x => x != null); return v.length ? v.reduce((a, b) => a + +b, 0) / v.length : null; };
+  return { k: use.length, list: judge(TRAITS.map(([name, f]) => { const t = h => f(h, facts(RULES, h)[0], RULES), xs = use.map(p => [av(half(p.l, 0), t), av(half(p.l, 1), score), av(half(p.l, 1), t), av(half(p.l, 0), score)]).filter(x => x.every(v => v != null)); return xs.length < 12 ? { name, p: null, k: xs.length } : { name, k: xs.length, ...pairs(xs) }; })) };
+}
+export const setRules = r => { RULES = r; };
+
+/** Replays the hands for `style` in slices, so that the page stays alive. */
+export const prepare = (rules, hs, tell) => each(hs, h => facts(rules, h), tell);
+/** Ways of playing against the three kdens at the same tables. */
+export function style(rules, hs) {
+  const U = unit(hs), list = METRICS.map(([name, kind, good, d, f]) => {
+    const o = gap(hs.map(h => { const F = facts(rules, h), x = [0, 0]; for (let j = 1; j < 4; j++) { const [a, b] = f(h.result, (h.seat + j) % 4, F[j]); x[0] += +a; x[1] += b; } const [a, b] = f(h.result, h.seat, F[0]); return [U.of(h), +a, b, ...x]; }));
+    const ok = hs.length >= 20 && o.n >= 20 && o.m >= 20 && o.se > 0 && (kind !== 'r' || [o.got, o.n - o.got, o.its, o.m - o.its].every(x => x >= 5));
+    return { name, kind, good, d, ...o, p: ok && name !== '配牌の向聴数' ? o.pv : null, luck: name === '配牌の向聴数' };
+  });
+  const c = pace(rules, hs, 'ready'), w = pace(rules, hs, 'win');
+  return { U, list: judge(list), ready: c, win: w };
+}
+/** Fans of wins, as shares of the players' wins and of kdens' wins. */
+export function fans(hs) {
+  const U = unit(hs), won = hs.filter(h => h.result.type !== 'draw'), my = h => h.result.winner === h.seat, W = won.filter(my).length, V = won.length - W, ids = new Map();
+  for (const h of won) for (const [id] of h.result.fans) { if (!ids.has(id)) ids.set(id, [0, 0]); ids.get(id)[my(h) ? 0 : 1]++; }
+  const list = [...ids].map(([id, [a, b]]) => {
+    const o = { id, name: FAN_JP[id], pt: FAN_PT[id], a, b, me: W ? a / W : null, ai: V ? b / V : null, p: null };
+    if (a + b >= 10 && W >= 20 && V >= 20) {
+      o.p = fisherP(a, W, b, V);
+      if (U.many && a >= 5 && b >= 5) { const g = gap(won.map(h => { const x = h.result.fans.some(f => f[0] === id), m = my(h); return [U.of(h), m && x, m, !m && x, !m]; })); if (g.se) o.p = Math.max(o.p, g.pv); }
+    }
+    return o;
+  });
+  const s = compute(hs.map(h => ({ ...h, an: undefined })));
+  return { U, W, V, list: judge(list).sort((a, b) => (b.me + b.ai) - (a.me + a.ai)), bands: s.bands };
+}
+export const DEEP = 2000;
+/** Situations and habits from the reviews of the latest hands. */
+export async function weak(rules, hs, tell) {
+  const an = hs.filter(h => h.an).slice(-DEEP), u = unit(an), many = u.k >= 15 && u.eff >= 8, of = many ? h => h.player : undefined;
+  await each(an, h => spots(rules, h), tell);
+  if (!an.length) return { n: 0, many, k: 0, spots: [], habits: [] };
+  const S = situations(rules, an, of); await pause();
+  const H = habits(rules, an, of), R = an.flatMap(h => spots(rules, h)), name = o => o.fan ? (o.fan === 34 ? '全不靠・組合龍' : o.fan === 49 ? '混一色・清一色' : FAN_JP[o.fan]) + (o.dir > 0 ? 'を見落としやすい' : 'にこだわりすぎ') : o.text[0];
+  const lv = o => o.sure ? 'sure' : o.hint ? 'hint' : o.p != null ? 'open' : 'few';
+  // how often, and against how often the other way round
+  return { n: an.length, many, k: u.k, same: R.length ? R.filter(r => r.same).length / R.length : null, moves: R.length,
+    spots: S.map(o => { const se = o.p != null && Math.abs(o.z) > 1e-6 ? Math.abs(o.diff / o.z) : null, t = se ? tOf(Math.max(5, (many ? u.k : o.hands) - 1)) : 0; return { name: o.name, kind: o.kind, n: o.n, same: o.same, expect: o.expect, diff: o.diff, p: o.p, adj: o.adj, lo: se && o.diff - t * se, hi: se && o.diff + t * se, level: lv(o) }; }),
+    habits: H.list.filter(o => o.p != null).map(o => ({ name: name(o), tip: o.text?.[1] ?? null, n: o.dir < 0 ? o.less : o.more, other: o.dir < 0 ? o.more : o.less, p: o.p, level: lv(o) })),
+    learn: judge([{ name: 'kdensとの一致率(難しさをそろえたもの)', unit: 'ポイント', scale: 100, ...slope(people(an).map(p => p.l.map(h => { const r = spots(rules, h); return r.length ? r.reduce((t, x) => t + x.same - x.top, 0) / r.length : null; }).filter(x => x != null))) }]) };
+}
+/** One line per person. */
+export function table(rules, hs, sk) {
+  const est = new Map(sk?.list.map(x => [x.id, x]) ?? []);
+  return people(hs).map(p => { const n = p.l.length, r = p.l.map(h => h.result), me = (h, f) => p.l.filter(f).length, w = p.l.filter(h => h.result.winner === h.seat), q = p.l.filter(h => h.an).slice(-300).flatMap(h => spots(rules, h)), e = est.get(p.id); return { id: p.id, n, avg: mean(p.l.map(h => h.result.scores[h.seat])), win: wilson(w.length, n), lose: wilson(me(0, h => h.result.type === 'ron' && h.result.from === h.seat), n), fan: w.length ? mean(w.map(h => h.result.fan)) : null, open: wilson(p.l.filter(h => facts(rules, h)[0].open > 0).length, n), agree: q.length ? q.filter(x => x.same).length / q.length : null, days: p.days.size, first: day(p.l[0].at), last: day(p.l.at(-1).at), est: e?.est ?? null, sd: e?.sd ?? null }; });
+}
+/** Places in matches of 4 and 16 hands that were played to the end. */
+export function places(hs) { const m = matches(hs).filter(m => m.done && m.len > 1); return { n: m.length, list: [1, 2, 3, 4].map(r => wilson(m.filter(x => x.rank === r).length, m.length)), rank: m.length ? describe(m.map(x => x.rank)) : null }; }
+/** Who comes back: among people whose first day is at least `days` ago, those who played again on one of the next `days` days. */
+export function returns(hs, days, today) {
+  const P = people(hs), t = Date.parse(today), old = P.map(p => [...p.days].sort()).filter(d => t - Date.parse(d[0]) >= days * 864e5);
+  return wilson(old.filter(d => d.some(x => { const g = (Date.parse(x) - Date.parse(d[0])) / 864e5; return g > 0 && g <= days; })).length, old.length);
+}
+/** The last seven full days against the seven before. Daily counts swing more than pure chance, and that is measured from the days themselves. */
+export function week(d) {   // d: daily counts, oldest first, full days only
+  if (d.length < 14) return null;
+  const a = d.slice(-7), b = d.slice(-14, -7), A = a.reduce((x, y) => x + y, 0), B = b.reduce((x, y) => x + y, 0); if (A < 10 || B < 10) return { a: A, b: B, ratio: null };
+  const chi = l => { const m = mean(l); return l.reduce((t, x) => t + (x - m) ** 2 / m, 0); }, phi = Math.max(1, (chi(a) + chi(b)) / 12), se = Math.sqrt(phi * (1 / A + 1 / B)), l = Math.log(A / B), t = tOf(12);
+  return { a: A, b: B, ratio: A / B, lo: Math.exp(l - t * se), hi: Math.exp(l + t * se), p: tP(l / se, 12) };
+}
+export { day };
