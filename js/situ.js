@@ -1,8 +1,8 @@
 // Strong and weak situations: where a player's choices fall behind kdens more, or less, than in the rest of their play.
-import { A, decode, replay } from './engine.js?v=c1978de3';
-import { scoreOf, choiceOf, riskOf, unseen } from './analysis.js?v=c1978de3';
-import { distances, AIMS } from './yaku.js?v=c1978de3';
-import { tP } from './stats.js?v=c1978de3';
+import { A, decode, replay } from './engine.js?v=0a642f49';
+import { scoreOf, choiceOf, riskOf, unseen } from './analysis.js?v=0a642f49';
+import { distances, AIMS } from './yaku.js?v=0a642f49';
+import { tP } from './stats.js?v=0a642f49';
 
 /** Ways to divide discards (0) and decisions on other players' tiles (1). Every decision is in one group of each division, or in none. */
 export const SPLITS = [

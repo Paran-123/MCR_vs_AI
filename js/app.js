@@ -1,15 +1,15 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=c1978de3';
-import { AI, Risk } from './ai.js?v=c1978de3';
-import { Store } from './store.js?v=c1978de3';
-import { Calls } from './calls.js?v=c1978de3';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=c1978de3';
-import { compute, matches, describe, wilson } from './stats.js?v=c1978de3';
-import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=c1978de3';
-import { AIMS, MEANS } from './yaku.js?v=c1978de3';
-import { Collect } from './collect.js?v=c1978de3';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=c1978de3';
-import { REF } from './ref.js?v=c1978de3';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=c1978de3';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=0a642f49';
+import { AI, Risk } from './ai.js?v=0a642f49';
+import { Store } from './store.js?v=0a642f49';
+import { Calls } from './calls.js?v=0a642f49';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=0a642f49';
+import { compute, matches, describe, wilson } from './stats.js?v=0a642f49';
+import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=0a642f49';
+import { AIMS, MEANS } from './yaku.js?v=0a642f49';
+import { Collect } from './collect.js?v=0a642f49';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=0a642f49';
+import { REF } from './ref.js?v=0a642f49';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=0a642f49';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,7 +34,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = 'c1978de3';   // set by tools/build_site.sh
+const VERSION = '0a642f49';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -270,12 +270,13 @@ function review(rec) {
   return analysing.get(rec.id).promise;
 }
 
+const beatenNote = (r, me) => `<p class="beaten"><b>あなたも和了を宣言しました</b>が、捨てた人に近い${WHO[(r.winner - me + 4) % 4]}が優先されました(頭ハネ)。</p>`;
 function resultBody(r, h, me) {
   if (r.type === 'draw') return '<h2>流局</h2>';
   const j = (r.winner - me + 4) % 4, hand = h.hands[r.winner].slice();
   if (r.type === 'tsumo') hand.pop();
   const how = r.type === 'tsumo' ? 'ツモ和了' : `${WHO[(r.from - me + 4) % 4]}から和了`;
-  return `<h2>${WHO[j]}の${how}</h2>
+  return `<h2>${WHO[j]}の${how}</h2>${h.beaten?.includes(me) ? beatenNote(r, me) : ''}
     <div class="win">${h.packs[r.winner].map(k => meld(k, r.winner, true)).join('')}<span class="tiles">${hand.sort((a, b) => a - b).map(t => tile(t)).join('')}</span>${tile(r.tile, 'hot')}</div>
     <div class="fans">${r.fans.map(([id, n]) => `<span>${FAN_JP[id]}${n > 1 ? ' ×' + n : ''}</span><i>${FAN_PT[id] * n}</i>`).join('')}<span class="sum">合計</span><i class="sum">${r.fan}番</i></div>`;
 }
@@ -439,6 +440,7 @@ function build() {
   const seen = () => needs(h, rec.seat).forEach((n, j) => { const m = R.need[j]; m.d = Math.max(m.d, n.d); m.c = Math.max(m.c, n.c); if (n.m.length >= m.m.length) m.m = n.m; });
   for (let i = 0; h.phase !== 'end' && i < moves.length;) { if (h.deciders().includes(rec.seat) && h.options[rec.seat].length > 1) R.mine.push(R.steps.length); const c = {}; for (const p of h.deciders()) c[p] = moves[i++]; R.steps.push(c); h.step(c); seen(); }
   R.k = Math.min(R.k, R.steps.length);
+  if (R.line === 'real') R.beaten = !!h.beaten?.includes(rec.seat);
 }
 function stateAt(k) {
   const h = new Hand(rules, { quan: R.rec.quan, walls: unpackWalls(R.rec.walls) });
@@ -475,8 +477,8 @@ function opinion(h) {
   const { rec, k, line } = R, me = rec.seat;
   if (h.phase === 'end') {
     const s = rec.an && summary(rec.an), x = rec.result.scores[me], y = rec.an?.shadow.result.scores[me];
-    return `<div class="row between"><b>${line === 'real' ? outcome({ ...rec, result: h.result }) : 'kdensが打った結果: ' + outcome({ ...rec, result: h.result })}</b><button data-do="fansheet">点数の内訳</button></div>
-      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}</p><p class="num">実際の対局のあなた: ${outcome(rec)} <b class="${cls(x)}">${sign(x)}</b><br>あなたの席をkdensが打つと: ${outcome({ ...rec, result: rec.an.shadow.result })} <b class="${cls(y)}">${sign(y)}</b></p>${reviewed(rec) ? '' : progress(rec)}` : ''}`;
+    return `<div class="row between"><b>${line === 'real' ? outcome({ ...rec, result: h.result }) : 'kdensが打った結果: ' + outcome({ ...rec, result: h.result })}</b><button data-do="fansheet">点数の内訳</button></div>${line === 'real' && R.beaten ? beatenNote(h.result, me) : ''}
+      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}</p><p class="num">実際の対局のあなた: ${outcome(rec)}${R.beaten ? '(頭ハネ)' : ''} <b class="${cls(x)}">${sign(x)}</b><br>あなたの席をkdensが打つと: ${outcome({ ...rec, result: rec.an.shadow.result })} <b class="${cls(y)}">${sign(y)}</b></p>${reviewed(rec) ? '' : progress(rec)}` : ''}`;
   }
   if (line !== 'real') return '<p class="soft">あなたの席もkdensが打った場合の進行です。</p>';
   if (!rec.an) return `<p>kdensが検討しています…</p>${progress(rec)}<p class="small soft">この間も牌譜は再生できます。</p>`;

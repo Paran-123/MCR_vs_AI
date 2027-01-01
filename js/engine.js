@@ -211,6 +211,7 @@ export class Hand {
     const from = this.turn, rob = this.phase === 'rob', order = [1, 2, 3].map(i => (from + i) % 4);
     const pick = f => order.find(q => choices[q] && f(decode(choices[q]).k));
     let q = pick(k => k === 'hu');
+    this.beaten = order.filter(p => p !== q && choices[p] && decode(choices[p]).k === 'hu');   // they called the win too, but one seat was nearer
     if (q !== undefined) return this.win(q, from, this.cur, this.fans[q]);
     if (rob) { this.kong = true; return this.draw(from); }
     q = pick(k => k === 'peng' || k === 'gang') ?? pick(k => k === 'chi');
