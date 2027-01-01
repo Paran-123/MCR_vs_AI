@@ -1,15 +1,15 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=f1116e3f';
-import { AI, Risk } from './ai.js?v=f1116e3f';
-import { Store } from './store.js?v=f1116e3f';
-import { Calls } from './calls.js?v=f1116e3f';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=f1116e3f';
-import { compute, matches, describe, wilson } from './stats.js?v=f1116e3f';
-import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=f1116e3f';
-import { AIMS, MEANS } from './yaku.js?v=f1116e3f';
-import { Collect } from './collect.js?v=f1116e3f';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=f1116e3f';
-import { REF } from './ref.js?v=f1116e3f';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=f1116e3f';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=1e3bc809';
+import { AI, Risk } from './ai.js?v=1e3bc809';
+import { Store } from './store.js?v=1e3bc809';
+import { Calls } from './calls.js?v=1e3bc809';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=1e3bc809';
+import { compute, matches, describe, wilson } from './stats.js?v=1e3bc809';
+import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=1e3bc809';
+import { AIMS, MEANS } from './yaku.js?v=1e3bc809';
+import { Collect } from './collect.js?v=1e3bc809';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=1e3bc809';
+import { REF } from './ref.js?v=1e3bc809';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=1e3bc809';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,7 +34,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = 'f1116e3f';   // set by tools/build_site.sh
+const VERSION = '1e3bc809';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -726,12 +726,13 @@ function trend(t) {
 
 // ---------- settings / data ----------
 const SHARED = '送るのは、牌山と全員の手順、kdensの検討結果の要約、日時、対局の長さ、席、この端末に付けた無作為の番号です。名前や連絡先は送りません。見るのは作者だけです。';
+const KEPT = '送るのをやめても、この端末の記録を消しても、送った分は作者の手元に残ります。';
 /** The notice about sharing, above the tabs, until it was answered. It never covers the table. */
 function notice() {
   const e = $('#notice'), on = collect.ask && view !== 'table' && view !== 'review';
   if (on && e.hidden) {
     e.innerHTML = collect.strict ? `<p><b>対局データを、統計の分析のために作者へ送ってもよいですか。</b>名前や連絡先は含みません。<a href="terms.html">くわしく</a></p><div class="btns"><button data-do="shareno">送らない</button><button data-do="shareyes">送る</button></div>`
-      : `<p><b>これから打つ対局のデータを、統計の分析のために作者へ送ります。</b>名前や連絡先は含まず、公開もしません。設定からいつでも止めて、消せます。<a href="terms.html">利用規約とデータの扱い</a></p><div class="btns"><button data-do="shareno">送らない</button><button data-do="shareok">わかりました</button></div>`;
+      : `<p><b>これから打つ対局のデータを、統計の分析のために作者へ送ります。</b>名前や連絡先は含まず、公開もしません。設定からいつでも止められますが、送った分は消えません。<a href="terms.html">利用規約とデータの扱い</a></p><div class="btns"><button data-do="shareno">送らない</button><button data-do="shareok">わかりました</button></div>`;
     collect.told();
   }
   e.hidden = !on;
@@ -744,7 +745,7 @@ function data() {
       <label class="opt"><span>進行の速さ</span><select id="cfg-speed">${[[80, '速い'], [200, 'ふつう'], [700, 'ゆっくり']].map(([v, n]) => `<option value="${v}" ${cfg.speed == v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></section>
     <section><h2>記録</h2><p>${store.list().length}局。${cloud}</p>${store.localError ? `<p class="small">端末に保存できません: ${esc(store.localError)}</p>` : ''}
       <div class="btns"><button data-do="export">すべて書き出す</button><button data-do="import">読み込む</button>${store.cloud === 'error' ? '<button data-do="sync">クラウドに再接続</button>' : ''}</div><input type="file" id="file" accept=".json,application/json" hidden></section>
-    ${collect.on ? `<section><h2>作者への対局データの送信</h2><p>${collect.s.ok ? `対局データを送っています(送信済み${Object.keys(collect.s.sent).length}局)。` : '対局データは送っていません。'}</p><p class="small soft">${SHARED}<a href="terms.html">利用規約とデータの扱い</a></p><div class="btns">${collect.s.ok || collect.s.id ? '<button data-do="shareoff">やめて、送った分も消す</button>' : '<button data-do="shareyes">これからの対局を送る</button>'}${collect.older ? `<button data-do="shareall">以前の${collect.older}局も送る</button>` : ''}</div></section>` : ''}
+    ${collect.on ? `<section><h2>作者への対局データの送信</h2><p>${collect.s.ok ? `対局データを送っています(送信済み${Object.keys(collect.s.sent).length}局)。` : '対局データは送っていません。'}</p><p class="small soft">${SHARED}${collect.erases ? '' : KEPT}<a href="terms.html">利用規約とデータの扱い</a></p><div class="btns">${collect.s.ok || collect.erases && collect.s.id ? `<button data-do="shareoff">${collect.erases ? 'やめて、送った分も消す' : '送るのをやめる'}</button>` : '<button data-do="shareyes">これからの対局を送る</button>'}${collect.older ? `<button data-do="shareall">以前の${collect.older}局も送る</button>` : ''}</div></section>` : ''}
     <section><h2>リセット</h2><div class="btns"><button data-do="reset">牌譜と成績をすべて消す</button><button data-do="resetcfg">設定を初期状態に戻す</button></div></section>
     <section><h2>AI</h2><div class="aistat">${aiStatus()}</div>
       <p class="small soft">kdens3は、IJCAI 2026麻雀AI大会に出場した3モデルの平均で打つAIです(<a href="https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026">公開モデル</a>、MIT)。軽量化せず、そのままこの端末で動かしています。算番は<a href="https://github.com/ailab-pku/PyMahjongGB">PyMahjongGB</a>と同じ計算部品です。</p>
@@ -799,7 +800,7 @@ const DO = {
   full() { closeSheet(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('このブラウザでは全画面にできません')); },
   reset() {
     const n = store.list().length;
-    sheet(`<h2>牌譜と成績をすべて消しますか</h2><p>${n}局の牌譜、成績、検討結果${G ? 'と、途中の対局' : ''}を消します。${store.cloud === 'none' ? '' : 'クラウドに保存した分も消えます。'}元に戻せません。${collect.s.ok ? '作者に送った分は残ります。消すときは、先に「やめて、送った分も消す」を押してください。' : ''}</p>
+    sheet(`<h2>牌譜と成績をすべて消しますか</h2><p>${n}局の牌譜、成績、検討結果${G ? 'と、途中の対局' : ''}を消します。${store.cloud === 'none' ? '' : 'クラウドに保存した分も消えます。'}元に戻せません。${collect.s.ok ? '作者に送った分は残ります。${collect.erases ? '消すときは、先に「やめて、送った分も消す」を押してください。' : ''}' : ''}</p>
       ${n ? '<p class="small soft">残しておきたい場合は、先に「すべて書き出す」で保存してください。あとで読み込めます。</p>' : ''}<div class="btns"><button class="pri" data-do="resetyes">すべて消す</button>${n ? '<button data-do="export">すべて書き出す</button>' : ''}<button data-do="close">やめる</button></div>`);
   },
   async resetyes() {
@@ -814,7 +815,7 @@ const DO = {
   shareyes() { collect.answer(true); collect.visit(); notice(); toast('ありがとうございます'); if (view === 'data') data(); },
   shareall() { collect.answer(true, true).then(() => { if (view === 'data') data(); }); toast('ありがとうございます'); if (view === 'data') data(); },
   async shareno() { if (Object.keys(collect.s.sent).length) return DO.shareoff(); collect.answer(false); notice(); toast('対局データは送りません'); if (view === 'data') data(); },
-  async shareoff() { try { await collect.stop(); toast('送信をやめ、送った分を消しました'); } catch { toast('送信はやめました。送った分はまだ消せていません。通信できるときにもう一度押してください'); } notice(); if (view === 'data') data(); },
+  async shareoff() { const all = collect.erases; try { await collect.stop(); toast(all ? '送信をやめ、送った分を消しました' : '送信をやめました'); } catch { toast('送信はやめました。送った分はまだ消せていません。通信できるときにもう一度押してください'); } notice(); if (view === 'data') data(); },
   help: fanTable, close: closeSheet,
   back() { const b = R.back; R = null; if (b === 'table' && T) { go('table'); resultSheet(); } else go(b === 'stats' ? b : 'records'); },
   reopen() { R.open = !R.open; drawReview(); },

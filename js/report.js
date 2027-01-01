@@ -1,9 +1,9 @@
 // The owner's report on everybody who plays on the public site (shown by owner.html, after signing in).
-import { Hand, unpackWalls } from './engine.js?v=f1116e3f';
-import { describe, wilson, compute, matches } from './stats.js?v=f1116e3f';
-import { FAN_JP, FAN_PT, WIND } from './tiles.js?v=f1116e3f';
-import { compare, flow, groups, pace } from './deep.js?v=f1116e3f';
-import { situations, spots, habits } from './situ.js?v=f1116e3f';
+import { Hand, unpackWalls } from './engine.js?v=1e3bc809';
+import { describe, wilson, compute, matches } from './stats.js?v=1e3bc809';
+import { FAN_JP, FAN_PT, WIND } from './tiles.js?v=1e3bc809';
+import { compare, flow, groups, pace } from './deep.js?v=1e3bc809';
+import { situations, spots, habits } from './situ.js?v=1e3bc809';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */

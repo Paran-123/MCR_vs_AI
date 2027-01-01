@@ -1,5 +1,5 @@
 // kdens3 = mean of the three students' softmax over the legal moves, argmax to play.
-import { softmax } from './net-core.js?v=f1116e3f';
+import { softmax } from './net-core.js?v=1e3bc809';
 const at = p => new URL(p, import.meta.url).href;
 const files = [0, 1, 2].map(i => new URL(`../weights/kdens${i}.z`, import.meta.url).href);
 
@@ -13,7 +13,7 @@ export class AI {
     this.state = 'loading'; this.error = null; this.progress = [0, 0, 0];
     this.workers?.forEach(w => w.terminate());
     this.loading = Promise.all(files.map((url, i) => new Promise((ok, no) => {
-      const w = new Worker(new URL('./worker.js?v=f1116e3f', import.meta.url), { type: 'module' });
+      const w = new Worker(new URL('./worker.js?v=1e3bc809', import.meta.url), { type: 'module' });
       (this.workers ??= [])[i] = w;
       w.onerror = e => no(new Error(e.message || 'AIを起動できませんでした'));
       w.onmessage = ({ data }) => {
@@ -111,7 +111,7 @@ export class Risk {
   constructor(ai) { this.ai = ai; this.seq = 0; this.progress = 0; }
   load() {
     return this.loading ??= new Promise((ok, no) => {
-      const w = this.w = new Worker(at('./worker.js?v=f1116e3f'), { type: 'module' });
+      const w = this.w = new Worker(at('./worker.js?v=1e3bc809'), { type: 'module' });
       this.wait = new Map();
       const fail = m => { this.close(); no(new Error(m)); };
       w.onerror = e => fail(e.message || '放銃モデルを起動できませんでした');
