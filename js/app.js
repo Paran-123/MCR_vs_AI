@@ -1,16 +1,16 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=14b7c768';
-import { AI } from './ai.js?v=14b7c768';
-import { Store } from './store.js?v=14b7c768';
-import { Desk } from './desk.js?v=14b7c768';
-import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=14b7c768';
-import { compute, matches, describe, wilson } from './stats.js?v=14b7c768';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=14b7c768';
-import { AIMS, MEANS } from './yaku.js?v=14b7c768';
-import { Collect } from './collect.js?v=14b7c768';
-import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=14b7c768';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=14b7c768';
-import { REF } from './ref.js?v=14b7c768';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=14b7c768';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=61afb5eb';
+import { AI } from './ai.js?v=61afb5eb';
+import { Store } from './store.js?v=61afb5eb';
+import { Desk } from './desk.js?v=61afb5eb';
+import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=61afb5eb';
+import { compute, matches, describe, wilson } from './stats.js?v=61afb5eb';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=61afb5eb';
+import { AIMS, MEANS } from './yaku.js?v=61afb5eb';
+import { Collect } from './collect.js?v=61afb5eb';
+import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=61afb5eb';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=61afb5eb';
+import { REF } from './ref.js?v=61afb5eb';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=61afb5eb';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -37,7 +37,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), reviewed = r => complete(r.an), fresh = r => !((r.an?.v ?? 0) >= 5);
-const VERSION = '14b7c768';   // set by tools/build_site.sh
+const VERSION = '61afb5eb';   // set by tools/build_site.sh
 const desk = new Desk(ai);
 let fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
@@ -342,7 +342,7 @@ function board(el, h, me, o = {}) {
     return `<div class="river" ${RIVER[j]}>${river(h, p, j % 2 ? L.b : L.a, L['r' + j], last)}</div>${j ? `<div class="strip p${j}" ${L.live ? STRIP[j].replace('style="', `style="--v:calc(var(--w)*${stripScale(L, need[j], o.open, j).toFixed(2)});`) : STRIP[j]}>${conc}<span class="melds">${h.packs[p].slice().reverse().map(k => meld(k, p, o.open)).join('')}</span></div>` : ''}${o.calls?.[p] ? `<div class="call" style="left:calc(var(--w)*${CALL[j][0]});top:calc(var(--w)*${CALL[j][1]})"><span>${o.calls[p]}</span></div>` : ''}`;
   };
   const plate = p => { const j = (p - me + 4) % 4; return `<div class="p${j} ${h.phase !== 'end' && h.turn === p ? 'turn' : ''}" aria-label="${WHO[j]}"><b class="${p ? '' : 'east'}">${WIND[p]}</b>${o.total ? ` <b>${sign(o.total[j])}</b>` : ''} <span class="soft">残${h.walls[p].length}</span>${(o.takes?.[j] ?? []).map(s => ` <i>${s}</i>`).join('')}</div>`; };
-  patch(el, [...[0, 1, 2, 3].map(wing), `<div class="hub ${L.hub * L.w < 68 ? 'tight' : ''} ${o.takes ? 'takes' : ''} ${o.fixed && L.hub * L.w < 50 ? 'tiny' : ''}" ${box(hx, hy, L.a, L.hub, 0)}>${[0, 1, 2, 3].map(plate).join('')}<div class="mid"><strong>${o.title ?? WIND[h.quan] + '場'}</strong>${o.note ? `<div class="assist">${L.hub * L.w < 68 ? o.note.replace('・有効牌', ' ') : o.note}</div>` : ''}</div></div>`]);
+  patch(el, [...[0, 1, 2, 3].map(wing), `<div class="hub ${L.hub * L.w < 68 ? 'tight' : ''} ${o.takes ? 'takes' : ''} ${o.fixed && L.hub * L.w < 50 ? 'tiny' : ''}" ${box(hx, hy, L.a, L.hub, 0)}>${[0, 1, 2, 3].map(plate).join('')}<div class="mid"><strong>${o.title ?? WIND[h.quan] + '場'}</strong>${o.note ? `<div class="assist">${o.note}</div>` : ''}</div></div>`]);
 }
 /** Writes only the regions whose markup changed. */
 function patch(root, parts) {
@@ -356,24 +356,19 @@ function myMelds(h, me) {
   return `<div class="mine" style="--w:calc(var(--hw)*${Math.min(F.land || F.rev ? 0.82 : 0.56, free / (long || 1)).toFixed(3)})">${ks.slice().reverse().map(k => meld(k, me, true)).join('')}</div>`;
 }
 function markSame() { document.querySelectorAll('.t.same').forEach(u => u.classList.remove('same')); if (sel != null) document.querySelectorAll(`.board .t[data-t="${sel}"]`).forEach(u => u.classList.add('same')); }
-/** How far each hand is from being ready with 8 fan; only tiles that lead there are counted. Empty until it is worked out, then the page is drawn again. */
-function ahead(h, me, hands) {
-  const V = view, k = R?.k, l = desk.look(h, me, hands, () => { if (view !== V) return; if (V === 'table') drawTable(); else if (V === 'review' && R?.k === k) drawReviewState(); });
-  return hands.map((_, i) => l ? said(l[i]) : { n: null, text: '' });
-}
-function said({ n, left }) {
-  return { n, text: n === 0 ? `聴牌・待ち${left}枚` : left == null ? `${n}向聴以上` : `${n}向聴・有効牌${left}枚` };
-}
+/** For each hand its waits with 8 fan: [tile, unseen copies, copies expected in the walls]. null until they are worked out, then the page is drawn again. */
+const ahead = (h, me, hands) => {
+  const V = view, k = R?.k; return desk.look(h, me, hands, () => { if (view !== V) return; if (V === 'table') drawTable(); else if (V === 'review' && R?.k === k) drawReviewState(); });
+};
+const inWall = l => l.some(w => w[2] == null) ? null : sum(l.map(w => w[2])).toFixed(1);
 function assistBar(h, me) {
-  let hand = h.hands[me].slice();
-  if (hand.length % 3 === 2) { if (sel == null) return '<span class="soft">切る牌を選んでください</span>'; hand.splice(hand.indexOf(sel), 1); }
-  const [o] = ahead(h, me, [hand]);
-  if (o.n !== 0) return `<span>${sel == null ? '' : TILE_JP[sel] + '切り '}${o.text}</span>`;
-  const waits = rules.waits(hand).map(t => {
-    const base = { last: h.shown[t] === 3, quan: h.quan, seat: me }, fan = self => rules.fan(h.packs[me], hand, t, { ...base, self }).total;
-    return { t, left: unseen(h, me, t), ron: fan(false), tsumo: fan(true) };
-  }).filter(w => w.left && (w.ron >= 8 || w.tsumo >= 8));
-  return `<span>聴牌</span>${waits.map(w => `<span>${tile(w.t)}残${w.left} ${w.ron >= 8 ? w.ron + '番' : `ツモのみ${w.tsumo}番`}</span>`).join('')}`;
+  const hand = h.hands[me].slice();
+  if (hand.length % 3 === 2) { if (sel == null) return ''; hand.splice(hand.indexOf(sel), 1); }
+  const l = ahead(h, me, [hand])?.[0]; if (!l?.length) return '';
+  const all = inWall(l);
+  const won = l.map(([t, n]) => { const o = { last: h.shown[t] === 3, quan: h.quan, seat: me }, fan = self => rules.fan(h.packs[me], hand, t, { ...o, self }).total; return [t, n, fan(false), fan(true)]; });
+  const few = F.land, bare = few && (won.length > 3 || (won.length > 2 && won.some(w => w[2] < 8)));      // in the middle of the table there is little room
+  return `<span>${few ? `待ち${sum(l.map(w => w[1]))}${all == null ? '' : ' 山' + all}` : `待ち${sum(l.map(w => w[1]))}枚${all == null ? '' : `・山に約${all}枚`}`}</span>${won.map(([t, n, ron, own]) => `<span>${tile(t)}${few ? '' : `残${n}・`}${bare ? '' : ron >= 8 ? ron + '番' : `${few ? 'ツモ' : 'ツモのみ'}${own}番`}</span>`).join('')}`;
 }
 function actButtons(h, me) {
   if (!waiting) return '';
@@ -523,10 +518,10 @@ function opinion(h) {
   return `<div class="cand head"><span class="what"><i class="sq"></i>${WHO[0]}: <span class="grade g-${g}">${GR[g]}</span></span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}</div>` + list.map(([a, p]) => {
     const d = decode(a);
     let note = '', taken = null, rr = robOf(x, a), est = null;
-    if (d.k === 'play') { note = notes[cuts.indexOf(d.tile)].text; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); }
+    if (d.k === 'play') { const l = notes?.[cuts.indexOf(d.tile)], all = l?.length ? inWall(l) : null; if (l?.length) note = F.land ? `待ち${sum(l.map(w => w[1]))}枚${all == null ? '' : `・山に約${all}枚`}` : `待ち${sum(l.map(w => w[1]))}${all == null ? '' : ' 山' + all}`; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); }
     if (x.w || x.c) { est = valueOf(x, a); if (est[1] == null) est = null; }
     if (taken) taken = whole(sum(taken));
-    return `<div class="cand ${a === x.a ? 'mine' : ''} ${taken && d.tile === pickOf(x) ? 'pick' : ''}" ${taken ? `data-pick="${d.tile}"` : ''}><span class="what">${actName(a, h)}</span><small>${note.replace('・有効牌', ' ').replace('・待ち', ' ')}${taken && F.land ? `<span>鳴かれ ${taken}</span>` : ''}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${rr == null ? '' : rk(rr)}</em>${F.land ? '' : `<em class="tk">${taken ?? ''}</em>`}</div>`;
+    return `<div class="cand ${a === x.a ? 'mine' : ''} ${taken && d.tile === pickOf(x) ? 'pick' : ''}" ${taken ? `data-pick="${d.tile}"` : ''}><span class="what">${actName(a, h)}</span><small>${note}${taken && F.land ? `<span>鳴かれ ${taken}</span>` : ''}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${rr == null ? '' : rk(rr)}</em>${F.land ? '' : `<em class="tk">${taken ?? ''}</em>`}</div>`;
   }).join('') + (R.fixed?.small && x.m ? `<p class="small tks">${Object.entries(takes(x)).map(([j, l]) => `<span>${WHO[j]} <b>${l.join(' ')}</b></span>`).join('')}</p>` : '') + (reviewed(rec) ? '' : `<p class="small soft">和了率・放銃率を計算しています…</p>${loadingAI()}${progress(rec)}`);
 }
 function drawReviewState() {
@@ -785,7 +780,7 @@ function data() {
   const o = (k, n) => `<label class="opt"><span>${n}</span><input type="checkbox" role="switch" id="cfg-${k}" data-cfg="${k}" ${cfg[k] ? 'checked' : ''}></label>`;
   const cloud = { none: collect.on && collect.s.ok ? 'この端末のブラウザに保存しています。' : 'この端末のブラウザにだけ保存しています。', connecting: 'クラウドに接続しています…', ok: store.dirty.size ? `クラウドへ送信中(残り${store.dirty.size}件)` : 'この端末とクラウドの両方に保存済みです。', error: `クラウドに保存できていません(${esc(store.cloudError)})。端末には残っています。` }[store.cloud];
   app.innerHTML = `<div class="page"><h1>設定</h1>
-    <section><h2>対局</h2>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '向聴数・待ち・番数を表示(8番に届く形だけ)')}${o('onetap', '1回のタップで打牌')}${o('numbers', '牌の隅に数字を表示')}
+    <section><h2>対局</h2>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '聴牌の待ち・番数を表示(8番以上だけ)')}${o('onetap', '1回のタップで打牌')}${o('numbers', '牌の隅に数字を表示')}
       <label class="opt"><span>進行の速さ</span><select id="cfg-speed">${[[80, '速い'], [200, 'ふつう'], [700, 'ゆっくり']].map(([v, n]) => `<option value="${v}" ${cfg.speed == v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></section>
     <section><h2>記録</h2><p>${store.list().length}局。${cloud}</p>${store.localError ? `<p class="small">端末に保存できません: ${esc(store.localError)}</p>` : ''}
       <div class="btns"><button data-do="export">すべて書き出す</button><button data-do="import">読み込む</button>${store.cloud === 'error' ? '<button data-do="sync">クラウドに再接続</button>' : ''}</div><input type="file" id="file" accept=".json,application/json" hidden></section>
@@ -793,7 +788,7 @@ function data() {
     <section><h2>リセット</h2><div class="btns"><button data-do="reset">牌譜と成績をすべて消す</button><button data-do="resetcfg">設定を初期状態に戻す</button></div></section>
     <section><h2>AI</h2><div class="aistat">${aiStatus()}</div>
       <p class="small soft">kdens3は、IJCAI 2026麻雀AI大会に出場した3モデルの平均で打つAIです(<a href="https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026">公開モデル</a>、MIT)。軽量化せず、そのままこの端末で動かしています。算番は<a href="https://github.com/ailab-pku/PyMahjongGB">PyMahjongGB</a>と同じ計算部品です。</p>
-      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率です。和了率は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。和了率は、平均では実際とよく合いますが、1局面ごとには11ポイントほどの誤差があるので、参考程度にしてください。どちらを切るかは、和了率の数ポイントの差ではなく「kdens」の割合で比べてください。</p><p class="small soft">向聴数と枚数は、8番で和了できる聴牌までの数です。8番に届かない聴牌や、そこへ進むだけの牌は数えません。「以上」は、最短の進み方では8番の聴牌が見つからないか、まだ遠いため枚数を出していないものです(鳴いて進む分は含みません)。</p><p class="small soft">「鳴かれ」は、その牌を切ったときに誰かがチー・ポン・カンする確率です。候補の行や手牌を押すと、人ごとの内訳が盤面の中央(狭い画面では候補の下)に出ます。チーは下家だけができ、カンは1%以上のときだけ出します。捨て牌・副露・残り枚数など、あなたから見える情報だけを使った推定で、相手がkdensのように打つとした値です。平均では実際とよく合います。</p><p class="small soft">アプリの版: ${VERSION}</p><div class="btns"><button data-do="update">最新版に更新</button></div></section></div>`;
+      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率です。和了率は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。和了率は、平均では実際とよく合いますが、1局面ごとには11ポイントほどの誤差があるので、参考程度にしてください。どちらを切るかは、和了率の数ポイントの差ではなく「kdens」の割合で比べてください。</p><p class="small soft">「待ち」は、8番以上で和了できる牌のうち、あなたから見えていない枚数です。「山」は、そのうち他家の手ではなく山に残っている枚数の予想です。捨て牌や鳴きから推定します。実戦の聴牌約49万回では、平均で予想2.2枚に対して実際も2.2枚でした。1回ごとには1枚ほどずれます。</p><p class="small soft">「鳴かれ」は、その牌を切ったときに誰かがチー・ポン・カンする確率です。候補の行や手牌を押すと、人ごとの内訳が盤面の中央(狭い画面では候補の下)に出ます。チーは下家だけができ、カンは1%以上のときだけ出します。捨て牌・副露・残り枚数など、あなたから見える情報だけを使った推定で、相手がkdensのように打つとした値です。平均では実際とよく合います。</p><p class="small soft">アプリの版: ${VERSION}</p><div class="btns"><button data-do="update">最新版に更新</button></div></section></div>`;
 }
 async function saveFile(name, obj) {
   const text = JSON.stringify(obj);

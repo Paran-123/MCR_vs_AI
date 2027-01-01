@@ -80,10 +80,10 @@ body.play #app{overflow:hidden}
 .hub .p1 b,.hub .p3 b{display:block}.hub .p1,.hub .p3{padding:1px 3px}
 .hub b{font-weight:800}.hub b.east{color:#ff8c6d}
 .hub .turn{background:#ffb34d;color:#2a1a04}.hub .turn b.east{color:#a02a10}.hub .turn .soft{color:#4e3a14}
-.hub .mid strong{font-size:1.2em}.hub.tight .mid:has(.assist) strong{display:none}
+.hub .mid strong{font-size:1.2em}.hub .mid:has(.assist) strong{display:none}
 .assist{display:flex;gap:4px 10px;align-items:center;justify-content:center;font-size:14px;--w:22px}
 .assist span{display:inline-flex;align-items:center;gap:4px}
-.hub .assist{font-size:max(12px,.86em);flex-wrap:wrap;color:#ffe2b8;--w:18px;gap:2px 8px;line-height:1.15}
+.hub .assist{font-size:max(12px,.86em);flex-wrap:wrap;color:#ffe2b8;--w:14px;gap:1px 7px;line-height:1.15}
 .port .acts{height:60px;overflow:visible}.port .assist{height:34px;min-height:34px;overflow-x:auto;white-space:nowrap}
 .acts{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;--w:26px}
 .port .acts{min-height:60px;padding:4px 8px}
@@ -209,7 +209,7 @@ svg.chart.low{height:170px}
 .parts button{padding:6px 2px;font-size:15px}
 /* reviews: who would call the picked discard */
 .cand[data-pick]{cursor:pointer}.cand.pick{background:#12504b;border-radius:5px;box-shadow:-4px 0 0 #ffb34d}
-.cand .tk,.land .cand small span{color:#ffd9a0}.land .cand small{display:flex;justify-content:space-between;line-height:15px}.land .cand.head{min-height:0}.land .cand.head small{display:none}
+.cand .tk,.land .cand small span{color:#ffd9a0}.land .cand small{display:flex;line-height:15px;min-height:15px}.land .cand small span{margin-left:auto}.land .cand.head{min-height:0}.land .cand.head small{display:none}
 .port .cand{grid-template-columns:62px 74px minmax(0,1fr) 44px 44px 44px;gap:4px}.port .cand small{font-size:12px}.port .cand.head em{white-space:nowrap}
 .port .review .hand button small{font-size:9.5px}
 .tks{display:flex;gap:2px 10px;flex-wrap:wrap;line-height:1.1;margin:0}.port .op{gap:3px}.hub.tiny{font-size:8px;line-height:1.1;padding:0}.hub.tiny .p1 b,.hub.tiny .p3 b{display:inline}.hub.tiny .mid{display:none}.hub.tiny>div{padding:0 2px}.hub.tiny .p3{justify-self:start}.hub.tiny .p1{grid-area:2/3;justify-self:end}.tks b{color:#ffd9a0;font-weight:600}.land .op{gap:3px;padding-block:4px}

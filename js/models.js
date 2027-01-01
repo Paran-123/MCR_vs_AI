@@ -1,6 +1,6 @@
 // The small networks behind the review's estimates (web/estimates.bin, made by tools/train_estimates.py): is a discard won on, who takes it, how
-// the hand ends. They see what the player sees; each is the mean of five networks with two hidden layers and a straight line.
-import { unseen } from './analysis.js?v=14b7c768';
+// the hand ends, how many copies of a wait are still in the walls. They see what the player sees; each is the mean of five networks with two hidden layers and a straight line.
+import { unseen } from './analysis.js?v=61afb5eb';
 
 class Mean {
   constructor(buf, at) {
@@ -26,11 +26,13 @@ class Mean {
 
 export class Models {
   constructor(buf) {
-    this.risky = new Mean(buf, 0); this.taken = new Mean(buf, this.risky.end); this.ends = new Mean(buf, this.taken.end);
+    this.risky = new Mean(buf, 0); this.taken = new Mean(buf, this.risky.end); this.ends = new Mean(buf, this.taken.end); this.left = new Mean(buf, this.ends.end);
     this.rob = this.risky.extra[0]; this.loss = this.ends.extra[0];
   }
   /** Chance that each tile is won on if it is discarded now. rows: features() of the tiles. */
   danger(rows) { const [, a, b] = this.risky.extra; return rows.map(f => 1 / (1 + Math.exp(-(a + b * this.risky.run(f)[0])))); }
+  /** For unseen tiles: the share of their copies that is in the walls, not in another hand. wall, held: tiles in all walls and in the other three hands. */
+  inWalls(rows, wall, held) { return rows.map(f => wall / (wall + held * Math.exp(-this.left.run(f)[0]))); }
   /** Chance that an added kong is robbed, from the chance that the same tile is won on as a discard (odds ratio fitted on real added kongs). */
   robbed(p) { return this.rob * p / (1 - p + this.rob * p); }
   /** For each tile: chances of 吃 碰 槓 by the next seat, 碰 槓 across, 碰 槓 by the previous one. */

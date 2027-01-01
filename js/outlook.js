@@ -1,6 +1,6 @@
 // What a hand can still become, in numbers: a win needs 8 fan, so the distance to fans that bring them counts, not only the distance to any win.
-import { unseen } from './analysis.js?v=14b7c768';
-import { distances, AIMS } from './yaku.js?v=14b7c768';
+import { unseen } from './analysis.js?v=61afb5eb';
+import { distances, AIMS } from './yaku.js?v=61afb5eb';
 
 const HONOR = t => t >= 27, cap = (x, m) => Math.min(x, m) / m;
 const seen = new WeakMap();   // the discards of one hand lead to the same ready hands again and again
@@ -21,27 +21,8 @@ function waits(rules, h, me, rest, packs, ahead) {
   for (const [u, n0, a, b] of l) { const n = n0 - (ahead === u ? 1 : 0); if (n <= 0) continue; if (a) ron += n; if (b >= 8) { own += n; sum += n * b; } }
   return [ron, own, sum];
 }
-/**
- * How far a hand is from being ready with 8 fan, and the live tiles that bring it there; tiles that only lead to less are not counted.
- * n: draws still needed (0 ready). Looked through completely up to 2, and for 2 only along the shortest way; otherwise left is null and n the least it can be.
- */
-export function eight(rules, h, me, hand) {
-  const packs = h.packs[me], drop = (l, t) => { const r = l.slice(); r.splice(r.indexOf(t), 1); return r; };
-  const enough = (l, used) => l?.some(([u, n, ron, own]) => (ron || own >= 8) && n > used.filter(x => x === u).length);
-  const w = waiting(rules, h, me, hand, packs);
-  if (enough(w, [])) return { n: 0, left: w.reduce((a, [, n, ron, own]) => a + (ron || own >= 8 ? n : 0), 0) };
-  const s = w ? 0 : rules.shanten(hand).n, live = (u, used) => unseen(h, me, u) - used.filter(x => x === u).length;
-  const memo = seen.get(h), known = memo.near ??= new Map(), near = (r, used) => {                               // is there a tile that makes `r` ready with 8 fan?
-    const key = String.fromCharCode(...r.slice().sort((a, b) => a - b)) + '/' + used; let y = known.get(key);
-    if (y === undefined) known.set(key, y = rules.shanten(r).useful.some(u => live(u, used) > 0 && step(r, u, [...used, u], 0)));
-    return y;
-  };
-  const step = (r, u, used, deep) => { const all = [...r, u]; return [...new Set(all)].some(t => { const x = drop(all, t); return deep ? rules.shanten(x).n === 1 && near(x, used) : enough(waiting(rules, h, me, x, packs), used); }); };
-  const count = (tiles, deep) => tiles.reduce((a, u) => { const n = live(u, []); return a + (n && step(hand, u, [u], deep) ? n : 0); }, 0);
-  if (s < 2) { const left = count(s ? rules.shanten(hand).useful : Array.from({ length: 34 }, (_, t) => t), 0); return left ? { n: 1, left } : { n: 2, left: null }; }
-  if (s === 2) { const left = count(rules.shanten(hand).useful, 1); return left ? { n: 2, left } : { n: 3, left: null }; }
-  return { n: s, left: null };
-}
+/** The live tiles a ready hand wins on with 8 fan: [tile, unseen copies] for each; empty when it is not ready or never gets there. */
+export const wins8 = (rules, h, me, hand) => (waiting(rules, h, me, hand, h.packs[me]) ?? []).filter(([, , ron, own]) => ron || own >= 8).map(([u, n]) => [u, n]);
 const WANTED = new Set(AIMS);
 /** How many live tiles bring the nearest hands with 8 fan closer. */
 function reach(hand, packs, left, d) {

@@ -1,8 +1,9 @@
 // The worker behind reviews: everything that is not kdens itself is worked out here, so that the page stays free.
-import { Rules } from './engine.js?v=14b7c768';
-import { Models } from './models.js?v=14b7c768';
-import { analyze } from './analysis.js?v=14b7c768';
-import { eight } from './outlook.js?v=14b7c768';
+import { Rules } from './engine.js?v=61afb5eb';
+import { Models } from './models.js?v=61afb5eb';
+import { analyze } from './analysis.js?v=61afb5eb';
+import { wins8 } from './outlook.js?v=61afb5eb';
+import { features } from './calls.js?v=61afb5eb';
 
 let rules, models, at, seq = 0, urgent = 0, hold = false, rest = 0, timer = 0, waiting = [];
 const asked = new Map();
@@ -13,10 +14,19 @@ const gate = async job => { while (hold || (job.quiet && (urgent || performance.
 const open = () => { const l = waiting; waiting = []; l.forEach(f => f()); };
 
 const jobs = new Map();
+/** Without the estimates' file a review goes on; they are added the next time the hand is opened. */
+let coming = null;
+const learn = () => coming ??= get(at.estimates).then(b => { models = new Models(b); }).catch(() => { coming = null; });
+/** For each hand the waits that win with 8 fan: [tile, unseen copies, copies expected in the walls or null]. */
+async function look({ h, me, hands, wall, held }) {
+  const all = hands.map(x => wins8(rules, h, me, x)); if (!all.some(l => l.length)) return all;
+  await learn();
+  return all.map(l => { const q = models?.inWalls(features(h, me, l.map(x => x[0])), wall, held); return l.map(([t, n], i) => [t, n, q ? n * q[i] : null]); });
+}
 async function review({ id, rec, quiet }) {
   const job = { quiet }; jobs.set(id, job); if (!quiet) urgent++;
   try {
-    models ??= await get(at.estimates).then(b => new Models(b)).catch(() => null);       // without them: added the next time the hand is opened
+    await learn();
     const ai = {
       free: () => gate(job),
       probs: async (obs, legal) => { if (legal.length === 1) return [1]; await gate(job); return ask({ probs: [obs, legal] }); },
@@ -36,6 +46,6 @@ onmessage = async ({ data }) => {
   if (data.rest) { rest = performance.now() + data.rest; clearTimeout(timer); timer = setTimeout(open, data.rest + 5); return; }
   if (data.hurry) { const j = jobs.get(data.hurry); if (j?.quiet) { j.quiet = false; urgent++; open(); } return; }
   await first;
-  if (data.look) { const { h, me, hands } = data.look; return postMessage({ id: data.id, looked: hands.map(x => eight(rules, h, me, x)) }); }
+  if (data.look) return look(data.look).then(looked => postMessage({ id: data.id, looked }), e => postMessage({ id: data.id, error: String(e) }));
   review(data);
 };

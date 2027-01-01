@@ -1,7 +1,7 @@
 // The finer comparisons of the statistics page: you against the three kdens at your table.
-import { describe, wilson, facts, tP, normalP, gap, judge, need, tOf } from './stats.js?v=14b7c768';
-import { riskOf, winOf } from './analysis.js?v=14b7c768';
-import { decode, A } from './engine.js?v=14b7c768';
+import { describe, wilson, facts, tP, normalP, gap, judge, need, tOf } from './stats.js?v=61afb5eb';
+import { riskOf, winOf } from './analysis.js?v=61afb5eb';
+import { decode, A } from './engine.js?v=61afb5eb';
 
 const ron = r => r.type === 'ron', lose = (r, s) => ron(r) && r.from === s;
 /** Name, kind (r rate, m mean), which way is good (1, -1, 0 neither), decimals, and [amount, out of] for one seat of one hand. */
