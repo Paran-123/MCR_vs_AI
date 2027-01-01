@@ -1,6 +1,6 @@
 // Pure statistics over saved hands. A hand record's scores are indexed by seat wind; rec.seat is the player.
-import { summary } from './analysis.js?v=602d2766';
-import { replay } from './engine.js?v=602d2766';
+import { summary } from './analysis.js?v=c5c3a3ef';
+import { replay } from './engine.js?v=c5c3a3ef';
 
 export function describe(xs) {
   const n = xs.length;
@@ -111,10 +111,10 @@ export function edge(hs) {
   return { ...out, raw: out.mean, mean: q.mean, lo, hi, p, level, need };
 }
 
-const cache = new Map();
+export const factCache = new Map();
 /** Per relative seat: shanten of the dealt hand, open melds, first ready turn and the last turn, counted in own discards. */
 export function facts(rules, rec) {
-  let f = cache.get(rec.id);
+  let f = factCache.get(rec.id);
   if (f) return f;
   const ready = [null, null, null, null];
   let start;
@@ -127,7 +127,7 @@ export function facts(rules, rec) {
     if (rules.shanten(hand).n === 0) ready[p] = h.rivers[p].length + 1;
   });
   f = [0, 1, 2, 3].map(j => { const p = (rec.seat + j) % 4; return { start: start[p], open: h.packs[p].filter(k => !k.hidden).length, ready: ready[p], turn: h.rivers[p].length }; });
-  cache.set(rec.id, f);
+  factCache.set(rec.id, f);
   return f;
 }
 function lgamma(x) {

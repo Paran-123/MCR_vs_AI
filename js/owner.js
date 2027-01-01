@@ -1,10 +1,10 @@
 // The owner's page: signs in to the store and shows the report. What protects the data is the store itself (tools/collect.sql):
 // it gives rows to the owner's sign-in only, so this page can be public without showing anything.
-import { STORE, parcel } from './collect.js?v=602d2766';
-import { Rules } from './engine.js?v=602d2766';
-import { cache, brief } from './situ.js?v=602d2766';
-import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, prepare, table, places, back, habit, week, DEEP } from './report.js?v=602d2766';
-import { pages, sheets, wire } from './owner-pages.js?v=602d2766';
+import { STORE, parcel } from './collect.js?v=c5c3a3ef';
+import { Rules } from './engine.js?v=c5c3a3ef';
+import { brief } from './situ.js?v=c5c3a3ef';
+import { people, standing } from './report.js?v=c5c3a3ef';
+import { pages, sheets, wire } from './owner-pages.js?v=c5c3a3ef';
 
 const main = document.getElementById('main'), KEY = 'owner-session', $ = s => main.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -39,12 +39,13 @@ function login(msg = '') {
 const busy = t => { const e = $('#body'); if (e) e.innerHTML = `<p class="soft" role="status">${esc(t)}</p>`; else main.innerHTML = `<p class="soft" role="status">${esc(t)}</p>`; };
 const rows = new Map(), EVERY = 60000; let last = null, loading = null, at = null;
 const overview = async () => { const o = await ask('/rest/v1/rpc/overview', { method: 'POST', body: '{}', headers: { authorization: 'Bearer ' + await token() } }).catch(e => { if (e.status === 401) { session = null; keep.set(null); throw new Out(); } throw e; }); if (!o.owner) { await leave(); throw new Out('このユーザーには見る権限がありません。'); } return o; };
+let put = [], reset = true;   // what the worker has not heard of yet
 /** Brings what changed since the last time; everything when hands were taken back in between. */
 async function pull(o, tell) {
-  const N = 1000, get = async from => { let n = 0; for (let after = null; ; ) { const p = await read(`hands?select=player,id,changed,data&order=changed,player,id&limit=${N}` + (after ? `&or=(changed.gt."${after.changed}",and(changed.eq."${after.changed}",or(player.gt.${after.player},and(player.eq.${after.player},id.gt.${after.id}))))`.replaceAll('+', '%2B') : from ? `&changed=gte.${encodeURIComponent(from)}` : '')); for (const r of p) rows.set(r.player + r.id, r); tell?.(n += p.length); if (p.length < N) return; after = p.at(-1); } };
+  const N = 1000, get = async from => { let n = 0; for (let after = null; ; ) { const p = await read(`hands?select=player,id,changed,data&order=changed,player,id&limit=${N}` + (after ? `&or=(changed.gt."${after.changed}",and(changed.eq."${after.changed}",or(player.gt.${after.player},and(player.eq.${after.player},id.gt.${after.id}))))`.replaceAll('+', '%2B') : from ? `&changed=gte.${encodeURIComponent(from)}` : '')); for (const r of p) { rows.set(r.player + r.id, r); put.push(r); } tell?.(n += p.length); if (p.length < N) return; after = p.at(-1); } };
   // two minutes of overlap: a hand can be written a little after its time stamp
   if (last) await get(new Date(Date.parse(last) - 120000).toISOString());
-  if (!last || rows.size !== o.hands) { rows.clear(); await get(); }
+  if (!last || rows.size !== o.hands) { rows.clear(); put = []; reset = true; await get(); }
   last = o.changed; pack();
 }
 async function load(quiet = false) {
@@ -57,16 +58,17 @@ async function load(quiet = false) {
       if (fresh) await pull(o, all ? null : n => busy(`読み込み中… ${n}局`));
       const v = await read('visits?select=day,devices,fresh&order=day.desc&limit=1000').then(v => v.reverse()), moved = JSON.stringify(v) !== JSON.stringify(visits); visits = v;
       if (fresh) {
-        if (!rules) { rules = await Rules.load(await (await fetch(new URL('../mcr.wasm', import.meta.url))).arrayBuffer()); setRules(rules); }
-        const c = await clean(rules, [...rows.values()], all ? null : p => busy(`対局を確認中… ${Math.round(p * 100)}%`));
-        if (!session) return;
-        all = c.hs; bad = c.bad; // by who came first, so that a name (and a link to it) stays the same while hands come in
+        rules ??= await Rules.load(await (await fetch(new URL('../mcr.wasm', import.meta.url))).arrayBuffer());
+        if (!all) busy('対局を確認中…');
+        const c = await brain.take(all ? null : p => busy(`対局を確認中… ${Math.round(p * 100)}%`)); if (!session) return;
+        all = c.all; bad = c.bad;   // names by who came first, so that a name (and a link to it) stays the same while hands come in
         names = new Map(); for (const h of all) if (!names.has(h.player)) names.set(h.player, 'P' + (names.size + 1));
-        stale = done; done = new Map();
+        ids = new Map([...names].map(x => [x[1], x[0]])); stale = done; done = new Map(); spans = new Map(); warm = !done0; done0 = true;
       }
       at = new Date();
       if (!$('#days')) frame(); else if (fresh) show(); else if (moved || !quiet) draw(); stamp();
     } catch (e) {
+      if (!session && !(e instanceof Out)) return;
       if (e instanceof Out) return login(e.message || 'もう一度ログインしてください。');
       if (quiet) return stamp('更新できませんでした。次の更新でもう一度試します。');
       main.innerHTML = `<h1>管理サイト</h1><p class="err" role="alert">${esc(['PGRST202', '42P01', 'PGRST205', '42703'].includes(e.code) ? 'データベースの準備がまだです。collect.sqlを実行してください。' : e.message)}</p><div class="bar"><button id="again">もう一度読み込む</button><button id="out">ログアウト</button></div>`; $('#again').onclick = () => load(); $('#out').onclick = async () => { await leave(); login(); };
@@ -76,26 +78,37 @@ async function load(quiet = false) {
 const stamp = err => { const b = $('#bad'); if (b) { b.hidden = !err; b.textContent = err ?? ''; } const e = $('#at'); if (e) e.textContent = err ?? `${at.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} 更新(1分ごとに自動で更新)`; };
 setInterval(() => { if (!document.hidden && session && all) load(true); }, EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && session && all && Date.now() - at > EVERY / 2) load(true); });
-async function leave() { const s = session; watch.end(); session = null; all = null; visits = []; rows.clear(); last = null; keep.set(null); cache.clear(); known = null; try { indexedDB.deleteDatabase(KEPT); } catch { /* none */ } if (s) await ask('/auth/v1/logout', { method: 'POST', headers: { authorization: 'Bearer ' + s.a } }).catch(() => {}); }
+async function leave() { const s = session; watch.end(); session = null; all = null; visits = []; rows.clear(); put = []; reset = true; last = null; keep.set(null); brain.end(); try { indexedDB.deleteDatabase(KEPT); } catch { /* none */ } if (s) await ask('/auth/v1/logout', { method: 'POST', headers: { authorization: 'Bearer ' + s.a } }).catch(() => {}); }
 
 const today = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), DAY = 864e5;
 // ---------- where we are: the part of the address after # ----------
-// (nothing) summary; #visits #power #style #fans #weak #people #rank #differ #duel #duel-P3-P7 #method; #P3 one person, #P3-style …; #hand-ID one hand, #hand-ID@all and #hand-ID@STEP its full review
+// (nothing) summary; #visits #power #style #fans #weak #people #rank #differ #duel #duel-P3-P7 #why #why-P3 #method; #P3 one person, #P3-style …; #hand-ID one hand, #hand-ID@all and #hand-ID@STEP its full review
 const TABS = { top: '概要', people: '人', power: '強さ', style: '打ち方', fans: '役', weak: '苦手', visits: '訪問', method: '統計の方法' };
-const FOLK = { people: '成績表', rank: '順位', differ: '違い', duel: '2人の比較' };
+const FOLK = { people: '成績表', rank: '順位', why: '勝因・敗因', differ: '違い', duel: '2人の比較' };
 const MINE = { top: 'まとめ', power: '強さ', style: '打ち方', fans: '役', weak: '苦手', hands: '対局' };
 function here() {
   const h = decodeURIComponent(location.hash.slice(1)), p = /^(P\d+)(?:-([a-z]+))?$/.exec(h), g = /^hand-([\w-]{3,60})(?:@(\d+|all))?$/.exec(h);
   if (g) return { page: 'hand', who: '', id: g[1], open: g[2] };
   if (p && [...names.values()].includes(p[1])) return { page: MINE[p[2]] ? p[2] : 'top', who: p[1] };
-  const d = /^duel-(P\d+)-(P\d+)$/.exec(h), id = n => [...names].find(x => x[1] === n)?.[0];
-  if (d || h === 'duel') { const l = people(all.filter(h => h.at >= since())).map(p => p.id), a = d && id(d[1]) || l[0], b = d && id(d[2]) || l.find(x => x !== a); return { page: 'duel', who: '', a, b }; }
+  const w = /^why-(P\d+)$/.exec(h); if (w || h === 'why') return { page: 'why', who: '', a: w && ids.get(w[1]) || null };
+  const d = /^duel-(P\d+)-(P\d+)$/.exec(h), id = n => ids.get(n);
+  if (d || h === 'duel') { const l = people(part('').hs).map(p => p.id), a = d && id(d[1]) || l[0], b = d && id(d[2]) || l.find(x => x !== a); return { page: 'duel', who: '', a, b }; }
   return { page: TABS[h] || FOLK[h] ? h : 'top', who: '' };
 }
 const since = () => days ? Date.parse(today()) - 9 * 36e5 - (days - 1) * DAY : -Infinity;
 /** Answers by period and person; those from before the last update stay on the screen until the new ones are ready. */
 let done = new Map(), stale = new Map(), at0 = '', shown = '';
-const key = w => days + '|' + w;
+const key = w => days + '|' + (ids.get(w) ?? '');
+let ids = new Map(), spans = new Map(), warm = true, done0 = false;
+/** The hands of the chosen period, all or one person's; the same list as long as nothing changes. */
+function part(who) { const k = key(who) + '|' + since(); if (!spans.has(k)) spans.set(k, { hs: all.filter(h => h.at >= since() && (!who || h.player === ids.get(who))), rest: who ? all.filter(h => h.at >= since() && h.player !== ids.get(who)) : [] }); return spans.get(k); }
+/** What each page shows, in the order it is worked out; the page stands as soon as the first is there. Everything else waits until after that. */
+const WANT = { top: ['strength', 'fans', 'style', 'vary', 'weak'], power: ['strength', 'places', 'links'], style: ['style'], fans: ['fans'], weak: ['weak'], people: ['strength', 'quick', 'sums', 'table'], rank: ['strength', 'ranks', 'chances'], differ: ['vary'], duel: ['strength'], why: ['strength', 'splits'] };
+const MINES = { top: ['strength', 'peer', 'quick', 'fans', 'style', 'sums', 'table', 'weak', 'versus'], power: ['strength', 'peer', 'places'], style: ['style', 'versus'], fans: ['fans'], weak: ['weak'], hands: ['sums'] };
+const wants = at => (at.who ? MINES : WANT)[at.page] ?? [];
+/** Who is looked at on the page about one or two people: the best, unless somebody else was chosen. */
+const picks = (at, R) => { if (at.page === 'duel') return at.a && at.b && at.a !== at.b ? [['duels', at.a + at.b]] : []; if (at.page !== 'why') return []; const a = at.a ?? standing(part('').hs)[0]?.id; return a ? [['whys', a]] : []; };
+const full = (R, at) => !!R && wants(at).every(x => x in R) && picks(at, R).every(([m, id]) => R[m]?.has(id));
 const spot = new Map(); let clicked = false, inside = false;
 addEventListener('scroll', () => { spot.set(at0, scrollY); }, { passive: true });
 main.addEventListener('click', e => { if (e.target.closest('#dowork')) watch.work(); if (e.target.closest('a[href^="#"]')) clicked = inside = true; });
@@ -106,32 +119,34 @@ function frame() {
   $('#days').onchange = e => { days = +e.target.value; show(); }; at0 = location.hash; shown = '';
   show();
 }
-/** Works out what the page needs, showing each part as soon as it is there. */
-async function show() {
-  const me = ++run, { who, page, id, open } = here(), k = key(who); draw(); watch.show(open && all.find(h => h.id === id), open);
-  const two = async R => { const { a, b } = here(), n = a + b; R.duels ??= new Map(); if (page !== 'duel' || !a || !b || a === b || R.duels.has(n)) return; await new Promise(r => setTimeout(r, 15)); if (me !== run) throw 0; R.duels.set(n, pair(rules, R.hs, R.strength.sk, a, b)); };
-  if (done.get(k)?.done) return two(done.get(k)).then(() => { if (me === run && page === 'duel') draw(); }).catch(e => { if (e) throw e; });
-  if (page === 'hand' || page === 'method') return;
-  const R = { who, hs: all.filter(h => h.at >= since() && (!who || names.get(h.player) === who)) }, hs = R.hs, stop = () => { if (me !== run) throw 0; };
-  const go = async (k, f) => { await new Promise(r => setTimeout(r, 15)); stop(); R[k] = await f(); stop(); if (!stale.get(key(who))?.done) draw(); };
-  done.set(k, R); draw();
-  try {
-    await go('strength', () => strength(hs));
-    if (who) await go('rest', () => { const l = all.filter(h => h.at >= since()), S = strength(l), x = S.sk?.list.find(x => names.get(x.id) === who); R.peer = { S, x }; return l.filter(h => names.get(h.player) !== who); });
-    await go('style', async () => { await prepare(rules, hs, stop); return style(rules, hs); });
-    await go('fans', () => fans(hs));
-    await recall();
-    await go('weak', () => weak(rules, hs, p => { stop(); const e = $('#wait'); if (e) e.textContent = `分析中… ${Math.round(p * 100)}%`; }));
-    if (who) await go('versus', async () => { await prepare(rules, R.rest, stop); return versus(rules, hs, R.rest); });
-    else { await go('ranks', () => R.strength.sk ? ranks(R.strength.sk) : null); await go('vary', () => vary(rules, hs, lucky(hs).score, stop)); }
-    await go('links', () => links(hs)); remember();
-    await go('table', () => table(rules, hs, R.strength.sk)); await go('places', () => places(hs)); await two(R); R.done = true; stale.delete(k); draw();
-  } catch (e) { if (e) { console.error(e); if (me === run) $('#body').innerHTML = `<p class="err">分析できませんでした: ${esc(e.message)}</p>`; } else if (!R.done && done.get(k) === R) done.delete(k); }
+/** Shows the page and asks the worker for what it still lacks. */
+function show() {
+  const at = here(), { page, who, id, open } = at, k = key(who); watch.show(open && all.find(h => h.id === id), open);
+  if (!done.has(k)) done.set(k, {}); const R = done.get(k); draw(); if (full(R, at)) return;
+  const pick = picks(at, R); if (!wants(at).length && !pick.length) return;
+  brain.ask({ days, who: ids.get(who) ?? '', from: since(), want: wants(at), pick, a: pick[0]?.[0] === 'whys' ? pick[0][1] : at.a, b: at.b, then: warm ? who ? ['strength', 'peer', 'sums', 'style', 'fans', 'places', 'table', 'weak', 'versus'] : ['ranks', 'chances', 'sums', 'table', 'splits', 'style', 'fans', 'places', 'weak', 'links', 'vary'] : [] });
 }
+/** The worker: takes in hands and answers the page. */
+const brain = (() => {
+  let w = null, n = 0, got = null;
+  const on = ({ data: d }) => {
+    if (d.all) { got?.ok(d); return; } if (d.failed) { got?.no(new Error(d.failed)); return; } if (d.checked != null) { got?.tell?.(d.checked); return; }
+    if (!all) return;
+    if (d.name) {
+      if (!done.has(d.key)) done.set(d.key, {}); const R = done.get(d.key), at = here(); if (d.id) { (R[d.name] ??= new Map()).set(d.id, d.v); } else R[d.name] = d.v;
+      if (d.key !== key(at.who)) return;
+      if (wants(at).includes(d.name) || d.id) soon();
+    } else if (d.n !== n) return; else if (d.part != null) { const e = $('#wait'); if (e) e.textContent = `分析中… ${Math.round(d.part * 100)}%`; } else if (d.error) $('#body').innerHTML = `<p class="err">分析できませんでした: ${esc(d.error)}</p>`;
+  };
+  const up = () => { if (w) return w; w = new Worker(new URL('./brain.js?v=c5c3a3ef', import.meta.url), { type: 'module' }); w.onmessage = on; w.onerror = e => { e.preventDefault?.(); w.terminate(); w = null; put = [...rows.values()]; reset = true; last = null; got?.no(new Error('分析を始められませんでした。ページを読み込み直してください。')); }; return w; };
+  return { take: tell => new Promise((ok, no) => { got = { ok, no, tell }; up().postMessage({ put, reset }); put = []; reset = false; }).finally(() => { got = null; }), ask: q => up().postMessage({ ...q, n: ++n }), end() { w?.terminate(); w = null; got?.no(new Error('logout')); } };
+})();
+let later = 0; const soon = () => { later ||= setTimeout(() => { later = 0; if (!all) return; const at = here(); if (!stale.get(key(at.who)) || full(done.get(key(at.who)), at)) { stale.delete(key(at.who)); draw(); } }, 16); };
 /** Everything a page may look at. */
 function view() {
-  const at = here(), R = done.get(key(at.who)), old = stale.get(key(at.who));
-  return { ...(R?.done || !old?.done ? R ?? {} : old), ...at, all, names, rules, bad, stored: rows.size, todo: watch.todo(), working: watch.said(), failed: watch.err, days, today: today(), daily: span(), visits, TABS, FOLK, MINE, $ };
+  const at = here(), k = key(at.who), R = done.get(k), old = stale.get(k), use = !full(R, at) && full(old, at) ? old : R ?? {};
+  if (at.page === 'why') at.a = picks(at, use)[0]?.[1] ?? at.a;
+  return { ...use, hs: part(at.who).hs, rest: part(at.who).rest, ...at, all, names, rules, bad, stored: rows.size, todo: watch.todo(), working: watch.said(), failed: watch.err, days, today: today(), daily: span(), visits, TABS, FOLK, MINE, $ };
 }
 function draw() {
   if (!$('#body') || !all) return;
@@ -147,22 +162,14 @@ function span() {
   return out;
 }
 // What the slow part found is kept in this browser until signing out, so the page opens fast the next time.
-const KEPT = 'owner-analysis', VERQ = new URL(import.meta.url).search, VER = VERQ || 'dev'; let known = null;
+const KEPT = 'owner-analysis', VERQ = new URL(import.meta.url).search;
 const db = () => new Promise((ok, no) => { const q = indexedDB.open(KEPT, 1); q.onupgradeneeded = () => q.result.createObjectStore('rows'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
 /** The hands stay in this browser until signing out, so that the next visit brings only what is new: the store's plan counts what it sends. */
 async function pack() {
   if (session) try { const d = await db(); if (!session) return d.close(); const t = d.transaction('rows', 'readwrite'); t.objectStore('rows').put({ last, rows: [...rows.values()] }, 'hands'); await new Promise(r => { t.oncomplete = t.onerror = t.onabort = r; }); d.close(); } catch { /* only more to load */ }
 }
 async function unpack() {
-  try { const d = await db(), q = d.transaction('rows').objectStore('rows').get('hands'), v = await new Promise(r => { q.onsuccess = () => r(q.result); q.onerror = () => r(); }); d.close(); if (v?.last) { for (const r of v.rows) rows.set(r.player + r.id, r); last = v.last; } } catch { /* ditto */ }
-}
-async function recall() {
-  if (known) return; known = new Set();
-  try { const d = await db(), q = d.transaction('rows').objectStore('rows').get('all'); const v = await new Promise(r => { q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); d.close(); if (v?.ver === VER) for (const [k, x] of v.rows) { if (!cache.has(k)) cache.set(k, x); known.add(k); } } catch { /* only slower */ }
-}
-async function remember() {
-  if (!session || !known || [...cache.keys()].every(k => known.has(k))) return; known = new Set(cache.keys());
-  try { const d = await db(); if (!session) return d.close(); const t = d.transaction('rows', 'readwrite'); t.objectStore('rows').put({ ver: VER, rows: [...cache] }, 'all'); await new Promise(r => { t.oncomplete = t.onerror = t.onabort = r; }); d.close(); } catch { /* only slower */ }
+  try { const d = await db(), q = d.transaction('rows').objectStore('rows').get('hands'), v = await new Promise(r => { q.onsuccess = () => r(q.result); q.onerror = () => r(); }); d.close(); if (v?.last) { for (const r of v.rows) { rows.set(r.player + r.id, r); put.push(r); } last = v.last; } } catch { /* ditto */ }
 }
 // The full review: the app's own screen in a frame (app.js, WATCH). Players send a review in short only, so kdens works the rest out here, once per hand.
 const watch = (() => {

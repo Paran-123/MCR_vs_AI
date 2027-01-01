@@ -39,3 +39,4 @@ details{margin-top:6px}summary{cursor:pointer;min-height:44px;display:flex;align
 #watch{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:20;visibility:hidden;background:#072f2d}.watching #watch{visibility:visible}.watching{overflow:hidden}.open{display:inline-block;padding:12px 22px;border-radius:10px;background:#e8603c;color:#fff!important;font-weight:700;text-decoration:none!important}
 .undone{border:1px solid #c9a24a;border-radius:12px;padding:12px 14px;margin:0 0 16px}.undone p{margin:0 0 8px}.undone button{margin:0 0 8px}
 .meld{align-items:flex-end}.pile{display:flex;flex-direction:column;gap:1px}.side{display:block;flex:none;width:29.3px;height:22px;position:relative}.side .t{position:absolute;left:0;top:100%;transform-origin:0 0;transform:rotate(-90deg)}
+.chips a[aria-current]{outline:2px solid #ffd79a}.split6 th small{display:block;font-weight:400;color:var(--soft)}.split6 td{min-width:58px}.split6 th{white-space:nowrap}
