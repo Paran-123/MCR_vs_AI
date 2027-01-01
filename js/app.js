@@ -1,15 +1,15 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=16bad869';
-import { AI, Risk } from './ai.js?v=16bad869';
-import { Store } from './store.js?v=16bad869';
-import { Calls } from './calls.js?v=16bad869';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=16bad869';
-import { compute, matches, describe, wilson } from './stats.js?v=16bad869';
-import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=16bad869';
-import { AIMS, MEANS } from './yaku.js?v=16bad869';
-import { Collect } from './collect.js?v=16bad869';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=16bad869';
-import { REF } from './ref.js?v=16bad869';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=16bad869';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=c1978de3';
+import { AI, Risk } from './ai.js?v=c1978de3';
+import { Store } from './store.js?v=c1978de3';
+import { Calls } from './calls.js?v=c1978de3';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=c1978de3';
+import { compute, matches, describe, wilson } from './stats.js?v=c1978de3';
+import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=c1978de3';
+import { AIMS, MEANS } from './yaku.js?v=c1978de3';
+import { Collect } from './collect.js?v=c1978de3';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=c1978de3';
+import { REF } from './ref.js?v=c1978de3';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=c1978de3';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,7 +34,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = '16bad869';   // set by tools/build_site.sh
+const VERSION = 'c1978de3';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -476,7 +476,7 @@ function opinion(h) {
   if (h.phase === 'end') {
     const s = rec.an && summary(rec.an), x = rec.result.scores[me], y = rec.an?.shadow.result.scores[me];
     return `<div class="row between"><b>${line === 'real' ? outcome({ ...rec, result: h.result }) : 'kdensが打った結果: ' + outcome({ ...rec, result: h.result })}</b><button data-do="fansheet">点数の内訳</button></div>
-      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}</p><p class="num">あなた <b class="${cls(x)}">${sign(x)}</b>・同じ牌山でkdens <b class="${cls(y)}">${sign(y)}</b></p>${reviewed(rec) ? '' : progress(rec)}` : ''}`;
+      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}</p><p class="num">実際の対局のあなた: ${outcome(rec)} <b class="${cls(x)}">${sign(x)}</b><br>あなたの席をkdensが打つと: ${outcome({ ...rec, result: rec.an.shadow.result })} <b class="${cls(y)}">${sign(y)}</b></p>${reviewed(rec) ? '' : progress(rec)}` : ''}`;
   }
   if (line !== 'real') return '<p class="soft">あなたの席もkdensが打った場合の進行です。</p>';
   if (!rec.an) return `<p>kdensが検討しています…</p>${progress(rec)}<p class="small soft">この間も牌譜は再生できます。</p>`;
