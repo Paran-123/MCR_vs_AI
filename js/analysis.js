@@ -1,6 +1,8 @@
 // Review of a finished hand: kdens' opinion on every decision, how the hand is likely to end, how dangerous each
 // discard is, and the same walls played by kdens in your seat.
-import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=10ec9851';
+import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=49d92f4f';
+import { outlook } from './outlook.js?v=49d92f4f';
+import { features } from './calls.js?v=49d92f4f';
 
 const r3 = x => Math.round(x * 1000) / 1000, r4 = x => Math.round(x * 10000) / 10000;
 
@@ -40,44 +42,6 @@ export function situation(rules, h, me, cut) {
   f[20] = +(cut == null && h.phase === 'self' && h.options[me].includes(A.HU)); f[21] = +(best === 0) * turn / 20;
   return f;
 }
-/** kdens' view of the table just after `me` discards `t`; the game itself refreshes the view at that moment. */
-export function viewAfter(h, me, t) {
-  const hand = h.hands[me].slice(); hand.splice(hand.indexOf(t), 1);
-  return h.seeAs(me, hand, t);
-}
-/**
- * Small networks on kdens' last hidden layer and situation(), both for the table just after a discard; their mean is used.
- * Made by tools/train_outcome.py, which also describes how they were checked.
- */
-export class Outcome {
-  constructor(buf) {
-    const [K, H, dealt, others, slope, low, ...rest] = new Float32Array(buf, 0, 16), I = this.I = 534;
-    Object.assign(this, { H, loss: dealt, others, slope, low, shift: rest.slice(0, 4), kind: rest.slice(4) });          // loss: mean score of a player who deals in
-    this.mu = new Float32Array(buf, 64, I); this.sc = new Float32Array(buf, 64 + 4 * I, I);
-    const half = h => { const e = h >> 10 & 31, m = h & 1023; return (h >> 15 ? -1 : 1) * (e ? (1 + m / 1024) * 2 ** (e - 15) : m * 2 ** -24); };
-    const w = Float32Array.from(new Uint16Array(buf, 64 + 8 * I), half), n = I * H + H + 4 * H + 4 + H + 1;
-    this.nets = Array.from({ length: K }, (_, k) => { let p = k * n; return [I * H, H, 4 * H, 4, H, 1].map(l => w.subarray(p, p += l)); });
-  }
-  /**
-   * p: chances of [you win, you deal in later, others settle it, draw]; score: the expected score, given that the discard passes.
-   * gap: student 0's logit for this discard minus its best discard's; kind: what led here, see KIND.
-   */
-  of(hidden, situ, gap = 0, kind = 0) {
-    const { H, I, mu, sc } = this, x = [...hidden, ...situ].map((v, i) => (v - mu[i]) * sc[i]), z = this.shift.slice();
-    let size = 0;
-    for (const [W, b, V, c, S, d] of this.nets) {
-      const h = new Float64Array(b), K = this.nets.length;
-      for (let i = 0; i < I; i++) if (x[i]) for (let k = 0; k < H; k++) h[k] += x[i] * W[i * H + k];
-      for (let j = 0; j < 4; j++) z[j] += c[j] / K;
-      size += d[0] / K;
-      for (let k = 0; k < H; k++) if (h[k] > 0) { for (let j = 0; j < 4; j++) z[j] += h[k] * V[k * 4 + j] / K; size += h[k] * S[k] / K; }
-    }
-    z[0] += this.slope * Math.max(gap, this.low) + this.kind[kind];
-    const m = Math.max(...z), e = z.map(v => Math.exp(v - m)), s = e.reduce((a, b) => a + b), p = e.map(v => v / s);
-    return { p, score: p[0] * size + p[1] * this.loss + p[2] * this.others };
-  }
-}
-
 const KIND = { play: 0, chi: 1, peng: 1, pass: 2, gang: 3, angang: 4, bugang: 5 };
 /** The hand after kong `a`, once for each tile the replacement could be: n unseen copies, f the hand with it drawn. */
 export function kongDraws(h, me, a) {
@@ -92,30 +56,28 @@ export function kongDraws(h, me, a) {
   }
   return out;
 }
-/** An added kong is won on about twice as often as the same tile as a discard: robbing it is itself worth 8 fan, so any wait
- *  will do.  Odds ratio fitted on 3,593 added kongs of the 2026 games (67 robbed, 35 expected from the discard model). */
-const ROB = 2.01, robbed = p => ROB * p / (1 - p + ROB * p);
 const isKong = a => /gang/.test(decode(a).k);
 /** Winning, or the discards: what is weighed after a kong. */
 export const afterKong = f => f.options[f.turn].filter(a => a === A.HU || (a >= A.PLAY && a < A.CHI));
 
-export const AN_V = 6;
+export const AN_V = 7;
 /** Nothing left to compute. */
 export const complete = an => (an?.v ?? 0) >= AN_V;
-/** tools: {rules, ai, risk, outcome}. A review made by an older version is completed, not repeated. */
-export async function analyze({ rules, ai, risk, outcome, calls }, rec, onProgress = () => {}) {
-  if (rec.an?.v === 5) return withCalls(rules, calls, rec, rec.an);            // only the chances of calls are missing
-  const jobs = [], old = rec.an?.shadow;
+/** tools: {rules, ai, models}. A review made by an older version is completed, not repeated: kdens' opinions and its own game stay. */
+export async function analyze({ rules, ai, models }, rec, onProgress = () => {}) {
+  const jobs = [], me = rec.seat;
   replay(rules, rec, (h, c) => {
-    const legal = h.options[rec.seat];
-    if (legal.length > 1) jobs.push({ obs: h.obs[rec.seat].slice(), legal: legal.slice(), act: c[rec.seat], k: h.stepNo ?? 0, own: h.phase === 'self' });
+    const legal = h.options[me];
+    if (legal.length > 1) jobs.push({ obs: h.obs[me].slice(), legal: legal.slice(), act: c[me], k: h.stepNo ?? 0, own: h.phase === 'self' });
     h.stepNo = (h.stepNo ?? 0) + 1;
   });
-  // The four parts run side by side; each network works through its own share.
-  const part = { choice: 0, shadow: old ? 1 : 0, risk: 0, after: 0 }, share = { choice: 0.15, shadow: 0.3, risk: 0.25, after: 0.3 };
+  const old = rec.an?.shadow, same = rec.an?.v >= 5 && rec.an.d.length === jobs.length ? rec.an : null;
+  if (same && !models) return same;
+  // The three parts run side by side; each network works through its own share.
+  const part = { choice: same ? 1 : 0, shadow: old ? 1 : 0, after: 0 }, share = same || old ? { choice: 0.2, shadow: 0, after: 0.8 } : { choice: 0.2, shadow: 0.45, after: 0.35 };
   const tick = (k, v) => { part[k] = v; onProgress(Object.keys(part).reduce((t, x) => t + share[x] * Math.min(1, part[x]), 0)); };
   const each = (k, list, f) => { let n = 0; return Promise.all(list.map(async (x, i) => { const r = await f(x, i); tick(k, ++n / list.length); return r; })); };
-  const choices = each('choice', jobs, async j => {
+  const choices = same ? Promise.resolve(same.d.map(({ k, a, p, t }) => ({ k, a, p, t }))) : each('choice', jobs, async j => {
     const p = await ai.probs(j.obs, j.legal, 2);
     const top = p.map((v, i) => [j.legal[i], v]).sort((a, b) => b[1] - a[1]);
     return { k: j.k, a: j.act, p: r3(p[j.legal.indexOf(j.act)]), t: top.slice(0, 5).map(([a, v]) => [a, r3(v)]) };
@@ -133,83 +95,74 @@ export async function analyze({ rules, ai, risk, outcome, calls }, rec, onProgre
     return { moves: h.moves, result: h.result };
   };
   const estimates = async d => {
+    if (!models) return 1;
     try { await estimate(d); return AN_V; } catch (e) {                        // keep the rest; tried again next time
       console.warn(e); return 1;
     }
   };
+  // The numbers the small networks need are worked out here, a little at a time so that the screen stays free.
+  let since = performance.now();
+  const turn = async () => {
+    await ai.free?.();
+    if (performance.now() - since > 8) { await new Promise(ok => setTimeout(ok)); since = performance.now(); }
+  };
   const estimate = async d => {
-    // For each discard worth comparing (kdens' five favourites and yours): the table just after it.
-    const next = new Map(d.map((x, i) => [x.k, jobs[i].own && [...new Set([x.a, ...x.t.map(y => y[0])])].filter(a => a >= A.PLAY && a < A.CHI).map(a => a - A.PLAY)]));
-    // And for each other choice: the points of a win, the table after letting the tile go, or the hand after taking it.
-    const other = new Map(d.map(x => [x.k, new Set([x.a, ...x.t.map(y => y[0])])])), me = rec.seat;
-    const look = (h, a) => {
-      const kind = decode(a).k;
-      if (kind === 'hu') return { a, sure: h.phase === 'self' ? 3 * (8 + h.fan.total) : 24 + h.fans[me].total };
-      if (kind === 'pass') return { a, obs: h.obs[me].slice(), situ: situation(rules, h, me, -1) };
-      if (isKong(a)) return { a, draws: kongDraws(h, me, a), rob: kind === 'bugang' ? decode(a).tile : null };
-      const f = h.fork();
-      f.step(Object.fromEntries(f.deciders().map(p => [p, p === me ? a : A.PASS])));
-      return { a, f };
-    };
+    const states = new Map(d.map(x => [x.k, null])), r1 = x => Math.round(x * 10) / 10;
     let k = 0;
-    replay(rules, rec, h => { const s = other.get(k); if (s && outcome) other.set(k, [...s].filter(a => a < A.PLAY || a >= A.CHI).map(a => look(h, a))); const l = next.get(k); if (l && outcome) next.set(k, l.map(t => ({ t, obs: viewAfter(h, rec.seat, t), situ: situation(rules, h, rec.seat, t) }))); k++; });
-    const after = async (obs, situ, kind) => outcome.of((await ai.logits(obs, 2, true)).hidden, situ, 0, KIND[kind]), r1 = x => Math.round(x * 10) / 10;
+    replay(rules, rec, h => { if (states.has(k)) states.set(k, h.fork()); k++; });
+    /** How the hand goes on after discarding `t` (-1: after letting a discard go). */
+    const after = async (h, t, kind) => {
+      await turn();
+      const hand = h.hands[me].slice(); if (t >= 0) hand.splice(hand.indexOf(t), 1);
+      return models.outcome([...outlook(rules, h, me, hand), ...situation(rules, h, me, t)], KIND[kind]);
+    };
+    const danger = async (h, tiles) => { await turn(); const rows = features(h, me, tiles); return { rows, q: models.danger(rows) }; };
     // [chance of winning, expected score] once kdens has made its next choice from `legal`
     const go = async (f, legal, kind) => {
       const a = await ai.choose(f.obs[me], legal, 2), t = a - A.PLAY;
       if (a === A.HU) return [1, 3 * (8 + f.fan.total)];
-      const [[q], o] = await Promise.all([risk.of(f.obs[me], [t]), after(viewAfter(f, me, t), situation(rules, f, me, t), kind)]);
-      return [(1 - q) * o.p[0], (1 - q) * o.score + q * outcome.loss];
+      const [{ q: [q] }, o] = await Promise.all([danger(f, [t]), after(f, t, kind)]);
+      return [(1 - q) * o.p[0], (1 - q) * o.score + q * models.loss];
     };
-    const choice = async (j, c) => {
-      let w = 1, e = c.sure, q = null;
-      if (c.f) [w, e] = await go(c.f, c.f.options[me], decode(c.a).k);
-      else if (c.draws) {                                                      // the average over every tile that may come
-        const all = await Promise.all(c.draws.map(x => go(x.f, afterKong(x.f), decode(c.a).k)));
-        q = c.rob == null ? 0 : robbed((await risk.of(j.obs, [c.rob]))[0]);    // only an added kong can be robbed
+    // For each choice that is not a discard: the points of a win, the table after letting the tile go, or the hand after taking it.
+    const choice = async (h, a) => {
+      const { k: kind, tile } = decode(a);
+      let w = 1, e, q = null;
+      if (kind === 'hu') e = h.phase === 'self' ? 3 * (8 + h.fan.total) : 24 + h.fans[me].total;
+      else if (kind === 'pass') { const o = await after(h, -1, 'pass'); w = o.p[0]; e = o.score; }
+      else if (isKong(a)) {                                                    // the average over every tile that may come
+        await turn();
+        const draws = kongDraws(h, me, a), all = await Promise.all(draws.map(x => go(x.f, afterKong(x.f), kind)));
+        q = kind === 'bugang' ? models.robbed((await danger(h, [tile])).q[0]) : 0;    // only an added kong can be robbed
         let n = 0; w = e = 0;
-        all.forEach(([p, s], i) => { const m = c.draws[i].n; n += m; w += m * p; e += m * s; });
-        w = (1 - q) * w / n; e = (1 - q) * e / n + q * outcome.loss;
-      } else if (c.obs) { const o = await after(c.obs, c.situ, 'pass'); w = o.p[0]; e = o.score; }
-      return { a: c.a, w: r3(w), e: r1(e), q };
+        all.forEach(([p, s], i) => { const m = draws[i].n; n += m; w += m * p; e += m * s; });
+        w = (1 - q) * w / n; e = (1 - q) * e / n + q * models.loss;
+      } else {
+        const f = h.fork();
+        f.step(Object.fromEntries(f.deciders().map(p => [p, p === me ? a : A.PASS])));
+        [w, e] = await go(f, f.options[me], kind);
+      }
+      return { a, w: r3(w), e: r1(e), q };
     };
-    const made = await each('after', jobs, async j => {
-      const x = {};
-      const rest = outcome && Promise.all(other.get(j.k).map(c => choice(j, c)));
+    const made = await each('after', d, async (y, i) => {
+      const x = {}, h = states.get(y.k), j = jobs[i], picks = [...new Set([y.a, ...y.t.map(z => z[0])])], cut = a => a >= A.PLAY && a < A.CHI;
       const own = j.own && (async () => {
-        const tiles = j.legal.filter(a => a >= A.PLAY && a < A.CHI).map(a => a - A.PLAY), cut = outcome ? next.get(j.k) : [];
-        const [r, l, os] = await Promise.all([risk.of(j.obs, tiles), ai.logits(j.obs, 2), Promise.all(cut.map(c => ai.logits(c.obs, 2, true)))]);
-        x.r = tiles.flatMap((t, i) => [t, r4(r[i])]);
-        tick('risk', part.risk + 1 / Math.max(1, jobs.filter(y => y.own).length));
-        if (!outcome) return;
-        const best = Math.max(...tiles.map(t => l[0][A.PLAY + t]));
-        x.w = []; x.e = [];
-        cut.forEach((c, i) => {                                                // you win only if the discard passes first
-          const q = riskOf(x, c.t), o = outcome.of(os[i].hidden, c.situ, l[0][A.PLAY + c.t] - best);
-          x.w.push(c.t, r3((1 - q) * o.p[0])); x.e.push(c.t, r1((1 - q) * o.score + q * outcome.loss));
-        });
+        // every discard: is it won on, who takes it; kdens' five favourites and yours: how the hand goes on if it passes
+        const tiles = j.legal.filter(cut).map(a => a - A.PLAY), list = picks.filter(cut).map(a => a - A.PLAY);
+        const [{ rows, q }, os] = await Promise.all([danger(h, tiles), Promise.all(list.map(t => after(h, t, 'play')))]);
+        x.r = tiles.flatMap((t, n) => [t, r4(q[n])]); x.w = []; x.e = [];
+        list.forEach((t, n) => { const p = riskOf(x, t); x.w.push(t, r3((1 - p) * os[n].p[0])); x.e.push(t, r1((1 - p) * os[n].score + p * models.loss)); });
+        x.m = models.calls(rows, h, me, tiles).flatMap((p, n) => [tiles[n], ...p.map(r3)]);
       })();
-      const [cs] = await Promise.all([rest, own]);
-      if (outcome) { x.c = cs.flatMap(c => [c.a, c.w, c.e]); const k = cs.filter(c => c.q != null); if (k.length) x.q = k.flatMap(c => [c.a, r4(c.q)]); }
+      const [cs] = await Promise.all([Promise.all(picks.filter(a => !cut(a)).map(a => choice(h, a))), own]);
+      x.c = cs.flatMap(c => [c.a, c.w, c.e]);
+      const kongs = cs.filter(c => c.q != null); if (kongs.length) x.q = kongs.flatMap(c => [c.a, r4(c.q)]);
       return x;
     });
     d.forEach((x, i) => Object.assign(x, made[i]));
   };
   const [d, shadow, v] = await Promise.all([choices, old ?? play(), choices.then(estimates)]);
-  return v === AN_V ? withCalls(rules, calls, rec, { v: 5, d, shadow }) : { v, d, shadow };
-}
-/** Adds to every discard decision who would take each tile: m = [tile, 7 chances (see calls.js), tile, ...]. */
-function withCalls(rules, calls, rec, an) {
-  if (!calls) return an;
-  const d = an.d.map(x => ({ ...x })), at = new Map(d.map(x => [x.k, x]));
-  let k = 0;
-  replay(rules, rec, h => {
-    const x = at.get(k++);
-    if (!x || h.phase !== 'self' || h.turn !== rec.seat) return;
-    const tiles = h.options[rec.seat].filter(a => a >= A.PLAY && a < A.CHI).map(a => a - A.PLAY);
-    x.m = calls.of(h, rec.seat, tiles).flatMap((p, i) => [tiles[i], ...p.map(r3)]);
-  });
-  return { ...an, v: AN_V, d };
+  return v === 1 && same ? same : { v, d, shadow };
 }
 const lookup = (l, t) => { if (l) for (let i = 0; i < l.length; i += 2) if (l[i] === t) return l[i + 1]; return null; };
 /** Chance that discarding `t` at decision `x` is won on, or null when it was not estimated. */
@@ -226,11 +179,11 @@ export function callsOf(x, t) { for (let i = 0; i < (x?.m?.length ?? 0); i += 8)
 export const scoreOf = (x, t) => lookup(x.e, t);
 
 /**
- * The small networks rate what kdens does not want a little too highly: forced and played out to the end, such choices did worse than they
- * said. So the chance of a win is lowered, on the logit scale, by TILT.k * tanh(log odds with kdens against its favourite); the test is in
- * README. Applied when a review is read, so reviews made earlier get it too. sure: standard error of k.
+ * Do the estimates rate what kdens does not want too highly? The chance of a win is lowered, on the logit scale, by TILT.k * tanh(log odds with
+ * kdens against its favourite). Fitted with everything else on hands played out from a forced choice (tools/train_estimates.py): next to nothing
+ * is left for the present networks. sure: the standard error of k, which the sums over many choices carry along.
  */
-export const TILT = { k: 0.19, sure: 0.09 };
+export const TILT = { k: 0.01, sure: 0.07 };
 const LOST = -10.5;                                                            // mean score of a hand that is not won
 export const tiltOf = (p, best) => Math.tanh(Math.log((best + 1e-4) / (p + 1e-4)));
 /** [chance of winning, expected score] of choice `a` at decision `x`, corrected; nulls when not estimated. */

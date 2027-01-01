@@ -65,6 +65,15 @@ export class Rules {
     this.known.set(key, out);
     return out;
   }
+  /** The waits of a hand that is ready, otherwise null: shanten() === 0 and its useful tiles, but much faster. */
+  waits(hand) {
+    const io = new Int32Array(this.x.memory.buffer, this.io, 64), out = [];
+    io[13] = hand.length; hand.forEach((t, i) => { io[14 + i] = t; });
+    if (!this.x.ready()) return null;
+    const u = new Uint8Array(this.x.memory.buffer, this.up, 34);
+    for (let i = 0; i < 34; i++) if (u[i]) out.push(i);
+    return out;
+  }
 }
 
 /** A shuffled set of four private 34-tile walls (tiles are drawn from the end). */
@@ -118,12 +127,10 @@ export class Hand {
 
   /** kdens' observation is refreshed only when that player's own hand changes; between those moments it is stale
    *  by design (the network was trained and deployed that way), so the refresh points matter. */
-  see(p) { this.look(p, this.obs[p], this.hands[p], null); }
+  see(p) { this.look(p, this.obs[p], this.hands[p]); }
   /** A copy to try things on. */
   fork() { const { rules, ...rest } = this; return Object.assign(Object.create(Hand.prototype), structuredClone(rest), { rules }); }
-  /** What p would see with this hand and one more discard. */
-  seeAs(p, hand, cut) { const o = this.obs[p].slice(); this.look(p, o, hand, cut); return o; }
-  look(p, o, hand, cut) {
+  look(p, o, hand) {
     o.fill(0, 72);
     const plane = (base, tiles) => {
       const c = new Uint8Array(34);
@@ -133,7 +140,6 @@ export class Hand {
     for (let i = 0; i < 4; i++) {
       const q = (p + i) % 4;
       const river = this.rivers[q].map(d => d.tile);
-      if (cut != null && !i) river.push(cut);
       plane(6 + 4 * i, river);
       const m = [];
       for (const k of this.packs[q]) {

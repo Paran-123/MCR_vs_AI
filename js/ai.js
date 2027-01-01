@@ -1,5 +1,5 @@
 // kdens3 = mean of the three students' softmax over the legal moves, argmax to play.
-import { softmax } from './net-core.js?v=10ec9851';
+import { softmax } from './net-core.js?v=49d92f4f';
 const at = p => new URL(p, import.meta.url).href;
 const files = [0, 1, 2].map(i => new URL(`../weights/kdens${i}.z`, import.meta.url).href);
 
@@ -13,7 +13,7 @@ export class AI {
     this.state = 'loading'; this.error = null; this.progress = [0, 0, 0];
     this.workers?.forEach(w => w.terminate());
     this.loading = Promise.all(files.map((url, i) => new Promise((ok, no) => {
-      const w = new Worker(new URL('./worker.js?v=10ec9851', import.meta.url), { type: 'module' });
+      const w = new Worker(new URL('./worker.js?v=49d92f4f', import.meta.url), { type: 'module' });
       (this.workers ??= [])[i] = w;
       w.onerror = e => no(new Error(e.message || 'AIを起動できませんでした'));
       w.onmessage = ({ data }) => {
@@ -21,7 +21,7 @@ export class AI {
         else if (data.ready) ok();
         else if (data.progress) { this.progress[i] = data.progress; this.onStatus(); }
       };
-      w.postMessage({ init: true, fma: at('../mcr-fma.wasm?v=3'), wasm: at('../mcr.wasm?v=3'), url, key: 'kdens3-' + i, hidden: i === 0 });
+      w.postMessage({ init: true, fma: at('../mcr-fma.wasm?v=4'), wasm: at('../mcr.wasm?v=4'), url, key: 'kdens3-' + i });
     }))).then(() => {
       this.workers.forEach((w, i) => {
         w.onmessage = ({ data }) => data.error ? this.fail(data.error) : this.got(i, data);
@@ -43,11 +43,10 @@ export class AI {
   /**
    * The three students' logits for one observation. The observation of a seat only changes when its own hand does,
    * so one run answers every call decision until then; results are cached by observation.
-   * solo: only student 0, for its hidden layer.
    * level 0: the live game needs it now, 1: likely needed soon, 2: background review (paused while `hold`).
    */
-  logits(obs, level = 0, solo = false) {
-    const id = String.fromCharCode(...obs), full = this.cache.get(id), key = solo && !full ? '0' + id : id, hit = this.cache.get(key);
+  logits(obs, level = 0) {
+    const key = String.fromCharCode(...obs), hit = this.cache.get(key);
     if (hit) {
       if (level < hit.level && !hit.done) {
         const q = this.queue[hit.level], i = q.indexOf(hit);
@@ -55,7 +54,7 @@ export class AI {
       }
       return hit.promise;
     }
-    const j = { key, level, obs: obs.slice(), parts: [], todo: solo ? [0] : [0, 1, 2], left: solo ? 1 : 3, solo };
+    const j = { key, level, obs: obs.slice(), parts: [], todo: [0, 1, 2], left: 3 };
     j.promise = new Promise((ok, no) => { j.ok = ok; j.no = no; });
     j.promise.catch(() => {});
     this.cache.set(key, j); this.queue[level].push(j);
@@ -82,12 +81,12 @@ export class AI {
       w.postMessage({ id: ++this.seq, obs: j.obs });
     }
   }
-  got(i, { p, hid }) {
+  got(i, { p }) {
     const j = this.busy[i];
     this.busy[i] = null;
     if (j) {
-      j.parts[i] = p; if (hid) j.parts.hidden = hid;
-      if (!--j.left) { if (!j.solo) this.ms = performance.now() - j.t; j.done = true; j.obs = null; j.ok(j.parts); }
+      j.parts[i] = p;
+      if (!--j.left) { this.ms = performance.now() - j.t; j.done = true; j.obs = null; j.ok(j.parts); }
     }
     this.pump();
   }
@@ -100,45 +99,5 @@ export class AI {
   async choose(obs, legal, level) {
     const p = await this.probs(obs, legal, level);
     return legal[p.indexOf(Math.max(...p))];
-  }
-}
-
-/**
- * The kdens authors' deal-in model (dealin_pc_v2): the chance that someone wins on a tile if it is discarded now.
- * Loaded on the first review only, and dropped again when it has been idle for a while to give the memory back.
- */
-export class Risk {
-  constructor(ai) { this.ai = ai; this.seq = 0; this.progress = 0; }
-  load() {
-    return this.loading ??= new Promise((ok, no) => {
-      const w = this.w = new Worker(at('./worker.js?v=10ec9851'), { type: 'module' });
-      this.wait = new Map();
-      const fail = m => { this.close(); no(new Error(m)); };
-      w.onerror = e => fail(e.message || '放銃モデルを起動できませんでした');
-      w.onmessage = ({ data }) => {
-        if (data.error) fail(data.error);
-        else if (data.ready) ok();
-        else if (data.progress) this.progress = data.progress;
-        else { this.wait.get(data.id)?.ok(data.p[0]); this.wait.delete(data.id); }
-      };
-      w.postMessage({ init: true, fma: at('../mcr-fma.wasm?v=3'), wasm: at('../mcr.wasm?v=3'), url: at('../weights/dealin.z'), key: 'dealin-pc-v2-s0', planes: 39, outputs: 1 });
-    });
-  }
-  close() { this.w?.terminate(); this.w = this.loading = null; this.wait?.forEach(x => x.no(new Error('放銃モデルが止まりました'))); this.wait?.clear(); }
-  /** Probabilities for each of `tiles`. */
-  of(obs, tiles) { const p = (this.tail ?? Promise.resolve()).then(() => this.run(obs, tiles)); this.tail = p.catch(() => {}); return p; }
-  async run(obs, tiles) {
-    clearTimeout(this.idle);
-    await this.load();
-    const o = new Uint8Array(39 * 36), out = [];
-    o.set(obs);
-    for (const t of tiles) {
-      await this.ai.free();
-      o.fill(0, 38 * 36); o[38 * 36 + t] = 1;
-      const id = ++this.seq, z = await new Promise((ok, no) => { this.wait.set(id, { ok, no }); this.w.postMessage({ id, obs: o }); });
-      out.push(1 / (1 + Math.exp(-z)));
-    }
-    clearTimeout(this.idle); this.idle = setTimeout(() => this.close(), 60000);
-    return out;
   }
 }

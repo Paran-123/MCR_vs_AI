@@ -1,16 +1,17 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=10ec9851';
-import { AI, Risk } from './ai.js?v=10ec9851';
-import { Store } from './store.js?v=10ec9851';
-import { Calls } from './calls.js?v=10ec9851';
-import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=10ec9851';
-import { compute, matches, describe, wilson } from './stats.js?v=10ec9851';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=10ec9851';
-import { AIMS, MEANS } from './yaku.js?v=10ec9851';
-import { Collect } from './collect.js?v=10ec9851';
-import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=10ec9851';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=10ec9851';
-import { REF } from './ref.js?v=10ec9851';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=10ec9851';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=49d92f4f';
+import { AI } from './ai.js?v=49d92f4f';
+import { Store } from './store.js?v=49d92f4f';
+import { Models } from './models.js?v=49d92f4f';
+import { eight } from './outlook.js?v=49d92f4f';
+import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=49d92f4f';
+import { compute, matches, describe, wilson } from './stats.js?v=49d92f4f';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=49d92f4f';
+import { AIMS, MEANS } from './yaku.js?v=49d92f4f';
+import { Collect } from './collect.js?v=49d92f4f';
+import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=49d92f4f';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=49d92f4f';
+import { REF } from './ref.js?v=49d92f4f';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=49d92f4f';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -36,9 +37,9 @@ if (![80, 200, 700].includes(cfg.speed)) cfg.speed = 200;
 let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting = null, sel = null, range = 'all', shown = 20;
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
-const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = '10ec9851';   // set by tools/build_site.sh
-let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
+const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), reviewed = r => complete(r.an), fresh = r => !((r.an?.v ?? 0) >= 5);
+const VERSION = '49d92f4f';   // set by tools/build_site.sh
+let models = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
 const collect = new Collect(ls, () => store.list());
@@ -263,10 +264,10 @@ function finished() {
 }
 const clean = r => JSON.parse(JSON.stringify(r));
 
-/** Reviews that were cut off, because the page was closed or the phone put it to sleep for good, go on the next time it is open. */
+/** Reviews that were cut off, because the page was closed or the phone put it to sleep for good, go on the next time it is open; then those with estimates of an older version. */
 async function catchUp() {
   if (catchUp.on) return; catchUp.on = true;
-  for (const r of store.list().filter(r => !((r.an?.v ?? 0) >= 5)).sort((a, b) => b.at - a.at)) {
+  for (const r of store.list().filter(r => !reviewed(r)).sort((a, b) => fresh(b) - fresh(a) || b.at - a.at)) {
     if (ai.state === 'error') break;
     if (store.recs.get(r.id)?.del) continue;
     try { await review(r); } catch { /* the next time */ }
@@ -275,9 +276,8 @@ async function catchUp() {
 }
 const analysing = new Map();
 async function tools() {
-  if (!outcomeNet) try { const f = await fetch(new URL('../outcome.bin?v=5', import.meta.url)); if (f.ok) outcomeNet = new Outcome(await f.arrayBuffer()); } catch { /* reviewed without it */ }
-  if (!callsNet) try { const f = await fetch(new URL('../calls.bin?v=1', import.meta.url)); if (f.ok) callsNet = new Calls(await f.arrayBuffer()); } catch { /* added the next time the hand is opened */ }
-  return { rules, ai, risk, outcome: outcomeNet, calls: callsNet };
+  if (!models) try { const f = await fetch(new URL('../estimates.bin?v=1', import.meta.url)); if (f.ok) models = new Models(await f.arrayBuffer()); } catch { /* added the next time the hand is opened */ }
+  return { rules, ai, models };
 }
 /** Runs the kdens review in the background, once per hand. */
 function review(rec) {
@@ -352,21 +352,21 @@ function myMelds(h, me) {
   return `<div class="mine" style="--w:calc(var(--hw)*${Math.min(F.land || F.rev ? 0.82 : 0.56, free / (long || 1)).toFixed(3)})">${ks.slice().reverse().map(k => meld(k, me, true)).join('')}</div>`;
 }
 function markSame() { document.querySelectorAll('.t.same').forEach(u => u.classList.remove('same')); if (sel != null) document.querySelectorAll(`.board .t[data-t="${sel}"]`).forEach(u => u.classList.add('same')); }
-function outlook(h, me, hand) {
-  const s = rules.shanten(hand), left = s.useful.reduce((a, t) => a + unseen(h, me, t), 0);
-  if (s.n > 0) return { n: s.n, left, text: `${s.n}向聴・有効牌${left}枚` };
-  const waits = s.useful.map(t => {
-    const base = { last: h.shown[t] === 3, quan: h.quan, seat: me };
-    return { t, left: unseen(h, me, t), ron: rules.fan(h.packs[me], hand, t, base).total, tsumo: rules.fan(h.packs[me], hand, t, { ...base, self: true }).total };
-  });
-  return { n: 0, left, waits, text: `聴牌・待ち${left}枚` };
+/** How far the hand is from being ready with 8 fan; only tiles that lead there are counted. */
+function ahead(h, me, hand) {
+  const { n, left } = eight(rules, h, me, hand);
+  return { n, text: n === 0 ? `聴牌・待ち${left}枚` : left == null ? `${n}向聴以上` : `${n}向聴・有効牌${left}枚` };
 }
 function assistBar(h, me) {
   let hand = h.hands[me].slice();
   if (hand.length % 3 === 2) { if (sel == null) return '<span class="soft">切る牌を選んでください</span>'; hand.splice(hand.indexOf(sel), 1); }
-  const o = outlook(h, me, hand);
-  if (!o.waits) return `<span>${sel == null ? '' : TILE_JP[sel] + '切り '}${o.text}</span>`;
-  return `<span>聴牌</span>${o.waits.map(w => `<span>${tile(w.t)}残${w.left} ${w.ron >= 8 ? w.ron + '番' : w.tsumo >= 8 ? `ツモのみ${w.tsumo}番` : `${w.ron}番で不足`}</span>`).join('')}`;
+  const o = ahead(h, me, hand);
+  if (o.n) return `<span>${sel == null ? '' : TILE_JP[sel] + '切り '}${o.text}</span>`;
+  const waits = rules.waits(hand).map(t => {
+    const base = { last: h.shown[t] === 3, quan: h.quan, seat: me }, fan = self => rules.fan(h.packs[me], hand, t, { ...base, self }).total;
+    return { t, left: unseen(h, me, t), ron: fan(false), tsumo: fan(true) };
+  }).filter(w => w.left && (w.ron >= 8 || w.tsumo >= 8));
+  return `<span>聴牌</span>${waits.map(w => `<span>${tile(w.t)}残${w.left} ${w.ron >= 8 ? w.ron + '番' : `ツモのみ${w.tsumo}番`}</span>`).join('')}`;
 }
 function actButtons(h, me) {
   if (!waiting) return '';
@@ -436,7 +436,7 @@ const day = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'n
 const KINDS = { all: ['すべて', () => true], win: ['和了', r => r.result.winner === r.seat], lose: ['放銃', r => r.result.type === 'ron' && r.result.from === r.seat], far: ['大差の手', r => r.an && summary(r.an).far > 0] };
 let kind = 'all';
 function records() {
-  const every = store.list(), ms = matches(every).map(m => ({ ...m, hands: m.hands.filter(KINDS[kind][1]) })).filter(m => m.hands.length), todo = store.list().filter(r => !reviewed(r)).length;
+  const every = store.list(), ms = matches(every).map(m => ({ ...m, hands: m.hands.filter(KINDS[kind][1]) })).filter(m => m.hands.length), todo = store.list().filter(fresh).length;
   app.innerHTML = `<div class="page"><h1>牌譜</h1>${local()}
     ${todo ? `<div class="row between"><span class="soft">未検討 ${todo}局</span><button data-do="allreview" ${analysing.size ? 'disabled' : ''}>${analysing.size ? '検討中…' : 'まとめて検討'}</button></div>` : ''}
     ${every.length ? `<div class="seg" role="group" aria-label="絞り込み">${Object.entries(KINDS).map(([k, [n, f]]) => `<button data-kind="${k}" aria-pressed="${k === kind}">${n}<small class="num">${every.filter(f).length}</small></button>`).join('')}</div>` : ''}
@@ -503,7 +503,7 @@ function opinion(h) {
   if (h.phase === 'end') {
     const s = rec.an && summary(rec.an), x = rec.result.scores[me], own = rec.an?.shadow, y = own?.result.scores[me];
     return `<div class="row between"><b>${line === 'real' ? outcome({ ...rec, result: h.result }) + (R.beaten ? '(頭ハネ)' : '') : 'kdensが打った結果: ' + outcome({ ...rec, result: h.result })}</b><button data-do="fansheet">点数の内訳</button></div>
-      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}${(() => { const l = rec.an.d.map(lossOf).filter(v => v != null && v !== 0); return l.length ? `<br>違う手での損得(推定)は、合わせて<b class="num ${sum(l) > 0 ? 'bad' : 'good'}">${sg(-sum(l))}点</b>` : ''; })()}</p><p class="num">実際の対局の${WHO[0]}: ${outcome(rec)}${R.beaten ? '(頭ハネ)' : ''} <b class="${cls(x)}">${sign(x)}</b>${own ? `<br>${WHO[0]}の席をkdensが打つと: ${outcome({ ...rec, result: own.result })} <b class="${cls(y)}">${sign(y)}</b>` : ''}</p>${reviewed(rec) ? '' : progress(rec)}` : ''}`;
+      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}</p><p class="num">実際の対局の${WHO[0]}: ${outcome(rec)}${R.beaten ? '(頭ハネ)' : ''} <b class="${cls(x)}">${sign(x)}</b>${own ? `<br>${WHO[0]}の席をkdensが打つと: ${outcome({ ...rec, result: own.result })} <b class="${cls(y)}">${sign(y)}</b>` : ''}</p>${reviewed(rec) ? '' : progress(rec)}` : ''}`;
   }
   if (line !== 'real') return `<p class="soft">${WHO[0]}の席もkdensが打った場合の進行です。</p>`;
   if (!rec.an) return `<p>kdensが検討しています…</p>${loadingAI()}${progress(rec)}<p class="small soft">この間も牌譜は再生できます。</p>`;
@@ -511,15 +511,15 @@ function opinion(h) {
   if (!x) return `<p class="soft">${h.phase === 'self' && h.turn !== me ? WHO[(h.turn - me + 4) % 4] + 'の番です。' : WHO[0] + 'の選択はありません。'}「次の判断」で${WATCH ? WHO[0] : '自分'}の次の選択に、「次のズレ」でkdensと違う手に飛べます。</p>`;
   const list = x.t.slice(0, F.land ? 4 : 5).filter(([, p], i) => i < 3 || p >= 0.005), top = list[0][1];
   if (!list.some(([a]) => a === x.a)) { if (F.land) list.length = Math.min(3, list.length); list.push([x.a, x.p]); }
-  const g = grade(x), ls = g === 'match' ? null : lossOf(x), gain = ls == null ? null : -ls;
-  return `<div class="cand head"><span class="what"><i class="sq"></i>${WHO[0]}: <span class="grade g-${g}">${GR[g]}</span>${gain == null ? '' : `<b class="num ${gain < 0 ? 'bad' : gain > 0 ? 'good' : ''}">${sg(gain)}点</b>`}</span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}<em>${x.e || x.c ? '期待点' : ''}</em></div>` + list.map(([a, p]) => {
+  const g = grade(x);
+  return `<div class="cand head"><span class="what"><i class="sq"></i>${WHO[0]}: <span class="grade g-${g}">${GR[g]}</span></span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}</div>` + list.map(([a, p]) => {
     const d = decode(a);
     let note = '', taken = null, rr = robOf(x, a), est = null;
-    if (d.k === 'play') { const hand = h.hands[me].slice(); hand.splice(hand.indexOf(d.tile), 1); note = outlook(h, me, hand).text; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); }
+    if (d.k === 'play') { const hand = h.hands[me].slice(); hand.splice(hand.indexOf(d.tile), 1); note = ahead(h, me, hand).text; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); }
     if (x.w || x.c) { est = valueOf(x, a); if (est[1] == null) est = null; }
     if (taken) taken = whole(sum(taken));
-    return `<div class="cand ${a === x.a ? 'mine' : ''} ${taken && d.tile === pickOf(x) ? 'pick' : ''}" ${taken ? `data-pick="${d.tile}"` : ''}><span class="what">${actName(a, h)}</span><small>${note.replace('・有効牌', F.land ? ' ' : '').replace('・待ち', ' ')}${taken && F.land ? `<span>鳴かれ ${taken}</span>` : ''}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${rr == null ? '' : rk(rr)}</em>${F.land ? '' : `<em class="tk">${taken ?? ''}</em>`}<em class="${est ? cls(est[1]) : ''}">${est ? sign(est[1], 1) : ''}</em></div>`;
-  }).join('') + (R.fixed?.small && x.m ? `<p class="small tks">${Object.entries(takes(x)).map(([j, l]) => `<span>${WHO[j]} <b>${l.join(' ')}</b></span>`).join('')}</p>` : '') + (reviewed(rec) ? '' : `<p class="small soft">和了率・放銃率・期待点を計算しています…</p>${loadingAI()}${progress(rec)}`);
+    return `<div class="cand ${a === x.a ? 'mine' : ''} ${taken && d.tile === pickOf(x) ? 'pick' : ''}" ${taken ? `data-pick="${d.tile}"` : ''}><span class="what">${actName(a, h)}</span><small>${note.replace('・有効牌', ' ').replace('・待ち', ' ')}${taken && F.land ? `<span>鳴かれ ${taken}</span>` : ''}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${rr == null ? '' : rk(rr)}</em>${F.land ? '' : `<em class="tk">${taken ?? ''}</em>`}</div>`;
+  }).join('') + (R.fixed?.small && x.m ? `<p class="small tks">${Object.entries(takes(x)).map(([j, l]) => `<span>${WHO[j]} <b>${l.join(' ')}</b></span>`).join('')}</p>` : '') + (reviewed(rec) ? '' : `<p class="small soft">和了率・放銃率を計算しています…</p>${loadingAI()}${progress(rec)}`);
 }
 function drawReviewState() {
   const h = stateAt(R.k), me = R.rec.seat, area = $('.play-area');
@@ -777,7 +777,7 @@ function data() {
   const o = (k, n) => `<label class="opt"><span>${n}</span><input type="checkbox" role="switch" id="cfg-${k}" data-cfg="${k}" ${cfg[k] ? 'checked' : ''}></label>`;
   const cloud = { none: collect.on && collect.s.ok ? 'この端末のブラウザに保存しています。' : 'この端末のブラウザにだけ保存しています。', connecting: 'クラウドに接続しています…', ok: store.dirty.size ? `クラウドへ送信中(残り${store.dirty.size}件)` : 'この端末とクラウドの両方に保存済みです。', error: `クラウドに保存できていません(${esc(store.cloudError)})。端末には残っています。` }[store.cloud];
   app.innerHTML = `<div class="page"><h1>設定</h1>
-    <section><h2>対局</h2>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '向聴数・待ち・番数を表示')}${o('onetap', '1回のタップで打牌')}${o('numbers', '牌の隅に数字を表示')}
+    <section><h2>対局</h2>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '向聴数・待ち・番数を表示(8番に届く形だけ)')}${o('onetap', '1回のタップで打牌')}${o('numbers', '牌の隅に数字を表示')}
       <label class="opt"><span>進行の速さ</span><select id="cfg-speed">${[[80, '速い'], [200, 'ふつう'], [700, 'ゆっくり']].map(([v, n]) => `<option value="${v}" ${cfg.speed == v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></section>
     <section><h2>記録</h2><p>${store.list().length}局。${cloud}</p>${store.localError ? `<p class="small">端末に保存できません: ${esc(store.localError)}</p>` : ''}
       <div class="btns"><button data-do="export">すべて書き出す</button><button data-do="import">読み込む</button>${store.cloud === 'error' ? '<button data-do="sync">クラウドに再接続</button>' : ''}</div><input type="file" id="file" accept=".json,application/json" hidden></section>
@@ -785,7 +785,7 @@ function data() {
     <section><h2>リセット</h2><div class="btns"><button data-do="reset">牌譜と成績をすべて消す</button><button data-do="resetcfg">設定を初期状態に戻す</button></div></section>
     <section><h2>AI</h2><div class="aistat">${aiStatus()}</div>
       <p class="small soft">kdens3は、IJCAI 2026麻雀AI大会に出場した3モデルの平均で打つAIです(<a href="https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026">公開モデル</a>、MIT)。軽量化せず、そのままこの端末で動かしています。算番は<a href="https://github.com/ailab-pku/PyMahjongGB">PyMahjongGB</a>と同じ計算部品です。</p>
-      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率、「期待点」はその局の平均的な得点の見込みです。和了率と期待点は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。和了率と期待点は、平均では実際とよく合いますが、1局面ごとには和了率で12ポイント、期待点で8点ほどの誤差があります。数点の差は目安にしてください。</p><p class="small soft">「鳴かれ」は、その牌を切ったときに誰かがチー・ポン・カンする確率です。候補の行や手牌を押すと、人ごとの内訳が盤面の中央(狭い画面では候補の下)に出ます。チーは下家だけができ、カンは1%以上のときだけ出します。捨て牌・副露・残り枚数など、あなたから見える情報だけを使った推定で、相手がkdensのように打つとした値です。平均では実際とよく合いますが、30%を超える値は高めに出ることがあります。</p><p class="small soft">アプリの版: ${VERSION}</p><div class="btns"><button data-do="update">最新版に更新</button></div></section></div>`;
+      <p class="small soft">検討の「kdens」は、kdensがその手を選ぶ割合です。「和了率」はその牌を切った後にその局を和了する確率、「放銃率」はその牌でロンされる確率です。和了率は、その先を全員がkdensのような強さで打つとした推定です。チーとポンは、鳴いた後にkdensが選ぶ牌を切った時点の値です。カンは、次に引く可能性のある牌すべてについて同じ計算をした平均です。カンの放銃率は槍槓される確率で、対象になるのは加カンだけです。和了率は、平均では実際とよく合いますが、1局面ごとには11ポイントほどの誤差があるので、参考程度にしてください。どちらを切るかは、和了率の数ポイントの差ではなく「kdens」の割合で比べてください。</p><p class="small soft">向聴数と枚数は、8番で和了できる聴牌までの数です。8番に届かない聴牌や、そこへ進むだけの牌は数えません。「以上」は、最短の進み方では8番の聴牌が見つからないか、まだ遠いため枚数を出していないものです(鳴いて進む分は含みません)。</p><p class="small soft">「鳴かれ」は、その牌を切ったときに誰かがチー・ポン・カンする確率です。候補の行や手牌を押すと、人ごとの内訳が盤面の中央(狭い画面では候補の下)に出ます。チーは下家だけができ、カンは1%以上のときだけ出します。捨て牌・副露・残り枚数など、あなたから見える情報だけを使った推定で、相手がkdensのように打つとした値です。平均では実際とよく合います。</p><p class="small soft">アプリの版: ${VERSION}</p><div class="btns"><button data-do="update">最新版に更新</button></div></section></div>`;
 }
 async function saveFile(name, obj) {
   const text = JSON.stringify(obj);
@@ -862,7 +862,7 @@ const DO = {
   async delyes() { const r = R.rec; R = null; await store.remove(r); go('records'); toast('削除しました'); },
   fanall() { fanAll = true; const y = app.scrollTop; stats(); app.scrollTop = y; },
   more() { shown += 20; records(); },
-  async allreview() { const l = store.list().filter(r => !reviewed(r)).sort((a, b) => b.at - a.at); toast(`${l.length}局を検討します`); for (const r of l) { if (store.recs.get(r.id)?.del) continue; const p = review(r); if (view === 'records') records(); try { await p; } catch { toast('検討を中断しました'); break; } } if (view === 'records') records(); },
+  async allreview() { const l = store.list().filter(fresh).sort((a, b) => b.at - a.at); toast(`${l.length}局を検討します`); for (const r of l) { if (store.recs.get(r.id)?.del) continue; const p = review(r); if (view === 'records') records(); try { await p; } catch { toast('検討を中断しました'); break; } } if (view === 'records') records(); },
   export() { saveFile(`kdens-${new Date().toLocaleDateString('sv-SE')}.json`, { app: 'kdens-mcr', v: 1, hands: store.list() }); },
   import() { $('#file').click(); },
   sync() { store.sync(); },

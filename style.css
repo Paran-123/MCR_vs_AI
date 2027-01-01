@@ -141,7 +141,7 @@ body.play #app{overflow:hidden}
 .land .review{grid-template:minmax(0,1fr)/minmax(0,1fr) calc(284px + var(--sr))}
 .land .review>.side{display:flex;flex-direction:column;background:var(--deep);padding-right:var(--sr);order:2;height:100%;min-height:0}
 .land .review .op{flex:1;overflow:auto;min-height:0}
-.land .cand{grid-template-columns:auto minmax(0,1fr) 40px 40px 42px;gap:0 5px}.land .cand small{grid-area:2/2/3/6}.land .cand .what{grid-row:1/3}.land .cand.head .what{grid-area:1/1/2/3}.land .cand.head .pk{display:none}.land .cand.head{flex:none}.land .cand.head em{grid-row:1;white-space:nowrap;font-size:12px}.land .cand .what{min-width:52px}.land .op{--w:22px;padding:6px 10px}.land .cand small{font-size:12px}
+.land .cand{grid-template-columns:auto minmax(0,1fr) 40px 40px;gap:0 5px}.land .cand small{grid-area:2/2/3/5}.land .cand .what{grid-row:1/3}.land .cand.head .what{grid-area:1/1/2/3}.land .cand.head .pk{display:none}.land .cand.head{flex:none}.land .cand.head em{grid-row:1;white-space:nowrap;font-size:12px}.land .cand .what{min-width:52px}.land .op{--w:22px;padding:6px 10px}.land .cand small{font-size:12px}
 .port .review .hand{flex-wrap:nowrap}.port .review .hand .mine{order:2;flex-basis:auto;margin-left:auto;padding:0}
 .review .hand{padding-top:18px}.hand button small{position:absolute;left:-2px;right:-2px;top:-15px;text-align:center;font-size:11px;line-height:14px;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
 .r2{color:#ffc37d!important}.r3{color:#ff9478!important;font-weight:700}
@@ -150,7 +150,7 @@ body.play #app{overflow:hidden}
 .land .review .play-area{min-height:0}.land .review .play-area .hand{padding-right:4px}.land .review .board{margin-right:0}
 .land .top button{padding:6px 8px;font-size:13px}.land .ctl button{font-size:12.5px}
 .op{background:var(--deep);padding:8px 12px;display:grid;gap:4px;min-height:148px;overflow:auto;align-content:start;--w:19px;font-size:14px}
-.cand{display:grid;grid-template-columns:auto 80px minmax(0,1fr) 42px 42px 44px;gap:6px;align-items:center;min-height:26px}
+.cand{display:grid;grid-template-columns:auto 84px minmax(0,1fr) 44px 44px;gap:6px;align-items:center;min-height:26px}
 .cand .what{display:flex;align-items:center;gap:4px;white-space:nowrap}
 .cand .pk{position:relative;height:19px;background:#0a3b38;border-radius:3px;overflow:hidden;text-align:right;font-variant-numeric:tabular-nums}.cand .pk i{position:absolute;inset:0 auto 0 0;background:#24619b}.cand.mine .pk i{background:#a34a1f}.cand .pk b{position:relative;font-weight:400;padding-right:5px;line-height:19px}
 .cand .wr{font-weight:700}.cand.head em{font-weight:400!important}
@@ -210,7 +210,7 @@ svg.chart.low{height:170px}
 /* reviews: who would call the picked discard */
 .cand[data-pick]{cursor:pointer}.cand.pick{background:#12504b;border-radius:5px;box-shadow:-4px 0 0 #ffb34d}
 .cand .tk,.land .cand small span{color:#ffd9a0}.land .cand small{display:flex;justify-content:space-between;line-height:15px}.land .cand.head{min-height:0}.land .cand.head small{display:none}
-.port .cand{grid-template-columns:62px 62px minmax(0,1fr) 40px 40px 40px 42px;gap:4px}.port .cand small{font-size:12px}.port .cand.head em{white-space:nowrap}
+.port .cand{grid-template-columns:62px 74px minmax(0,1fr) 44px 44px 44px;gap:4px}.port .cand small{font-size:12px}.port .cand.head em{white-space:nowrap}
 .port .review .hand button small{font-size:9.5px}
 .tks{display:flex;gap:2px 10px;flex-wrap:wrap;line-height:1.1;margin:0}.port .op{gap:3px}.hub.tiny{font-size:8px;line-height:1.1;padding:0}.hub.tiny .p1 b,.hub.tiny .p3 b{display:inline}.hub.tiny .mid{display:none}.hub.tiny>div{padding:0 2px}.hub.tiny .p3{justify-self:start}.hub.tiny .p1{grid-area:2/3;justify-self:end}.tks b{color:#ffd9a0;font-weight:600}.land .op{gap:3px;padding-block:4px}
 .review .hand button.pick::after{content:'';position:absolute;left:8%;right:8%;bottom:-1px;height:4px;border-radius:2px;background:#ffb34d}

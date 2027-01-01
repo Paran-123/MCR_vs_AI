@@ -1,4 +1,4 @@
-Outcome model (outcome.bin) and call model (calls.bin)
+Models behind the estimates of a review (estimates.bin)
 Trained for this app on game records from two data sets by Dannibal on Hugging Face. The files hold only model weights; no
 game record and no player name is included. js/ref.js (how often kdens3 won with each fan in the final) was counted from data set 2.
 
@@ -7,9 +7,9 @@ game record and no player name is included. js/ref.js (how often kdens3 won with
 2. "IJCAI-2026 Chinese Standard Mahjong - Finalist & Strong-Bot Game Corpus", license: CC BY 4.0
    https://huggingface.co/datasets/Dannibal/ijcai-mahjong-round2
    https://creativecommons.org/licenses/by/4.0/
-   Changes: about 19,000 games were replayed, positions were sampled from them, and a model was fitted to how the hands ended. For some of them one discard was
-   replaced by another and the hand was played to the end by kdens. For calls.bin, positions of the final (data set 2) were given
-   to kdens3 in the other three seats, and a model was fitted to which tiles it would take.
+   Changes: about 50,000 games were replayed and positions sampled from them. Models were fitted to how the hands ended, to whether a
+   discard could be won on and to who took it. For some positions of data set 2 one choice was replaced by another and the hand was
+   played to the end by kdens (forced.npz); others were given to kdens3 in the other three seats to see which tiles it would take.
    The data set's author does not endorse this app.
 
 Both data sets were collected by their author from public match pages of Botzone (botzone.org.cn).

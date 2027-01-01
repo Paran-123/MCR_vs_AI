@@ -1,5 +1,5 @@
-// Who would take a discard: chances of 吃 / 碰 / 槓 for each other seat, from what the player can see. Made by tools/train_calls.py.
-import { unseen } from './analysis.js?v=10ec9851';
+// What a discard looks like to the player: numbers about the tile and the other seats, for the chances that it is won on or taken (models.js).
+import { unseen } from './analysis.js?v=49d92f4f';
 
 /** What the table tells beyond tiles and melds: tiles a seat let go since its hand last changed, and how it has been discarding. */
 function habits(h, me) {
@@ -17,7 +17,7 @@ function habits(h, me) {
   return { any, up, streak, cut };
 }
 
-/** One row of numbers per tile, in the order tools/train_calls.py uses. */
+/** One row of numbers per tile, in the order tools/train_estimates.py uses. */
 export function features(h, me, tiles) {
   const count = list => { const c = new Array(34).fill(0); for (const t of list) c[t]++; return c; };
   const suits = c => [0, 1, 2, 3].map(s => c.slice(s * 9, s === 3 ? 34 : s * 9 + 9).reduce((a, b) => a + b, 0));
@@ -56,36 +56,4 @@ export function features(h, me, tiles) {
     }
     return f;
   });
-}
-
-export const CALLS = 7;   // next seat 吃 碰 槓, across 碰 槓, previous 碰 槓
-export class Calls {
-  constructor(buf) {
-    const [K, H, I, ...c] = new Float32Array(buf, 0, 8), f32 = (at, n) => new Float32Array(buf, at * 4, n);
-    this.H = H; this.I = I; this.slope = [1, 1, c[0], c[1], c[1], c[1], c[1], c[1], c[1]]; this.shift = [0, c[2], c[3], c[4], c[4], c[4], c[4], c[4], c[4]];
-    this.level = f32(8, 9); this.mu = f32(17, I); this.sc = f32(17 + I, I);
-    const half = h => { const e = h >> 10 & 31, m = h & 1023; return (h >> 15 ? -1 : 1) * (e ? (1 + m / 1024) * 2 ** (e - 15) : m * 2 ** -24); };
-    const w = Float32Array.from(new Uint16Array(buf, (17 + 2 * I) * 4), half), n = I * H + H + H * 9 + 9 + I * 9;
-    this.nets = Array.from({ length: K }, (_, k) => { let p = k * n; return [I * H, H, H * 9, 9, I * 9].map(l => w.subarray(p, p += l)); });
-  }
-  /** For each tile: chances of the seven calls in the order of CALLS. */
-  of(h, me, tiles) {
-    const { H, I, nets, mu, sc, level, slope, shift } = this, K = nets.length;
-    return features(h, me, tiles).map((f, j) => {
-      const t = tiles[j], u = unseen(h, me, t), z = new Float64Array(9), x = f.map((v, i) => (v - mu[i]) * sc[i]);
-      for (const [W, b, V, c, L] of nets) {
-        const a = Float64Array.from(b);
-        for (let i = 0; i < I; i++) if (x[i]) { for (let k = 0; k < H; k++) a[k] += x[i] * W[i * H + k]; for (let o = 0; o < 9; o++) z[o] += x[i] * L[i * 9 + o] / K; }
-        for (let o = 0; o < 9; o++) z[o] += c[o] / K;
-        for (let k = 0; k < H; k++) if (a[k] > 0) for (let o = 0; o < 9; o++) z[o] += a[k] * V[k * 9 + o] / K;
-      }
-      const e = Array.from(z, (v, o) => { const m = level[o] - level[0]; return Math.exp(m + (v - z[0] - m) * slope[o] + shift[o]); });
-      // What the rules leave out: no 吃 of honors, 碰 needs two more copies and 槓 three and a tile to draw, nothing on the last tile.
-      if (t >= 27) e[2] = 0;
-      for (let i = 1; i < 4; i++) { if (u < 2) e[1 + 2 * i] = 0; if (u < 3 || !h.walls[(me + i) % 4].length) e[2 + 2 * i] = 0; }
-      if (h.wallLast) e.fill(0, 2);
-      const s = e.reduce((a, b) => a + b);
-      return e.slice(2).map(v => v / s);
-    });
-  }
 }

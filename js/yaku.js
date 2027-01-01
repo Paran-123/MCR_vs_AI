@@ -36,10 +36,10 @@ function fill(c, m, sets, pair, max) {
 }
 const same = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 /** hand: standing tiles after the discard; packs: melds; left(t): copies not seen. Returns {fan: missing tiles}, 99 when out of reach. */
-export function distances(hand, packs, left, max = 99) {
+export function distances(hand, packs, left, max = 99, only = null) {
   const c = new Int8Array(34), out = {}; for (const t of hand) c[t]++;
   const open = packs.map(p => p.t === 1 ? [p.tile - 1, p.tile, p.tile + 1] : [p.tile, p.tile, p.tile]), m = 4 - open.length;
-  for (const id in TRIOS) {
+  for (const id in TRIOS) if (!only || only.has(+id)) {
     let best = max;
     for (const trio of TRIOS[id]) {
       const rest = trio.slice(); let other = 0;
@@ -56,19 +56,20 @@ export function distances(hand, packs, left, max = 99) {
     out[id] = best;
   }
   const limited = ok => { if (!open.every(s => s.every(ok))) return max; return fill(c, m, SETS.filter(s => s.every(ok)), ok, max); };
-  for (const id in LIMITS) out[id] = limited(LIMITS[id]);
+  for (const id in LIMITS) if (!only || only.has(+id)) out[id] = limited(LIMITS[id]);
+  if (!only || only.has(49)) {
   const big = [0, 1, 2].map(s => c.slice(s * 9, s * 9 + 9).reduce((a, b) => a + b, 0)), fits = [0, 1, 2].filter(s => open.every(o => o[0] >= 27 || suitOf(o[0]) === s)).sort((a, b) => big[b] - big[a])[0];
-  out[49] = fits == null ? max : limited(t => t >= 27 || suitOf(t) === fits);
-  { let bad = false, sets = 0; for (const o of open) if (o[0] !== o[1]) bad = true;
+  out[49] = fits == null ? max : limited(t => t >= 27 || suitOf(t) === fits); }
+  if (!only || only.has(48)) { let bad = false, sets = 0; for (const o of open) if (o[0] !== o[1]) bad = true;
     const v = [...c].sort((a, b) => b - a); for (let i = 0; i < m; i++) sets += Math.max(0, 3 - v[i]); out[48] = bad ? max : Math.min(max, sets + Math.max(0, 2 - v[m])); }
-  { // 五門斉: one of the five groups is the pair, each of the others one set
+  if (!only || only.has(51)) { // 五門斉: one of the five groups is the pair, each of the others one set
     const has = [0, 1, 2, 3, 4].map(() => 0); let twice = false; for (const o of open) { const s = suitOf(o[0]); if (has[s]++) twice = true; }
     const set = [0, 1, 2, 3, 4].map(g => Math.min(3, ...SETS.filter(s => suitOf(s[0]) === g).map(s => { const d = c.slice(); let n = 0; for (const t of s) if (d[t]-- <= 0) n++; return n; }))), two = [0, 1, 2, 3, 4].map(g => { let p = 2; for (let t = 0; t < 34; t++) if (suitOf(t) === g) p = Math.min(p, Math.max(0, 2 - c[t])); return p; });
     let best = max; if (!twice) for (let g = 0; g < 5; g++) if (!has[g]) { let n = two[g]; for (let q = 0; q < 5; q++) if (q !== g && !has[q]) n += set[q]; best = Math.min(best, n); } out[51] = best; }
-  { const sets = [...CHI.filter(s => end(s[0]) || end(s[2])), ...PENG.filter(s => end(s[0]))]; out[55] = open.every(o => o.some(end)) ? fill(c, m, sets, end, max) : max; }
+  if (!only || only.has(55)) { const sets = [...CHI.filter(s => end(s[0]) || end(s[2])), ...PENG.filter(s => end(s[0]))]; out[55] = open.every(o => o.some(end)) ? fill(c, m, sets, end, max) : max; }
   out[19] = max;
   if (!open.length) { const pairs = [...c].filter(n => n > 1).length, one = [...c].filter(n => n === 1).length; out[19] = 7 - pairs + Math.max(0, 7 - pairs - one); }
-  { let best = max; for (const k of KNIT) { const have = k.filter(t => c[t] > 0).length, d = c.slice(); for (const t of k) if (d[t] > 0) d[t]--;
+  if (!only || only.has(34)) { let best = max; for (const k of KNIT) { const have = k.filter(t => c[t] > 0).length, d = c.slice(); for (const t of k) if (d[t] > 0) d[t]--;
       if (!open.length) { let h = 0; for (let t = 27; t < 34; t++) if (c[t]) h++; best = Math.min(best, 14 - Math.min(14, have + h)); }
       if (open.length <= 1) best = Math.min(best, 9 - have + fill(d, 1 - open.length, SETS, () => true, 6)); } out[34] = best; }
   return out;
