@@ -1,12 +1,15 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=e4569428';
-import { AI, Risk } from './ai.js?v=e4569428';
-import { Store } from './store.js?v=e4569428';
-import { Calls } from './calls.js?v=e4569428';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=e4569428';
-import { compute, matches, describe, wilson } from './stats.js?v=e4569428';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=e4569428';
-import { REF } from './ref.js?v=e4569428';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=e4569428';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=9647522c';
+import { AI, Risk } from './ai.js?v=9647522c';
+import { Store } from './store.js?v=9647522c';
+import { Calls } from './calls.js?v=9647522c';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=9647522c';
+import { compute, matches, describe, wilson } from './stats.js?v=9647522c';
+import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=9647522c';
+import { AIMS, MEANS } from './yaku.js?v=9647522c';
+import { Collect } from './collect.js?v=9647522c';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=9647522c';
+import { REF } from './ref.js?v=9647522c';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=9647522c';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -31,9 +34,11 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = 'e4569428';   // set by tools/build_site.sh
+const VERSION = '9647522c';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
+
+const collect = new Collect(ls, () => store.list());
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400); }
 
@@ -237,7 +242,7 @@ function finished() {
     const rec = { id: g.saved, match: G.match, no: G.no, len: G.len, at: g.at, quan: g.quan, seat: me, walls: g.walls, moves: h.moves.slice(), result: clean(h.result) };
     for (let j = 0; j < 4; j++) G.total[j] += h.result.scores[(me + j) % 4];
     ls.set('game', G);
-    store.save(rec);
+    store.save(rec); collect.flush();
     review(rec).catch(() => {});
   }
   if (view === "table") { drawTable(); resultSheet(); }
@@ -256,7 +261,7 @@ function review(rec) {
   if (!analysing.has(rec.id)) {
     const job = { p: 0 };
     job.promise = tools().then(t => analyze(t, rec, p => { job.p = p; const e = $('#anp'); if (e && e.dataset.id === rec.id) e.style.width = p * 100 + '%'; }))
-      .then(an => { const r = { ...rec, an: clean(an) }; if (!store.recs.get(rec.id)?.del) store.save(r); return r; })
+      .then(an => { const r = { ...rec, an: clean(an) }; if (!store.recs.get(rec.id)?.del) store.save(r); collect.flush(); return r; })
       .finally(() => analysing.delete(rec.id));
     job.promise.catch(() => {});
     analysing.set(rec.id, job);
@@ -617,7 +622,7 @@ function groupTable(title, rows) {
   const c = x => `<td>${x.n ? pct(x.win.r) : '–'}<small>${pct(x.share)}の局</small></td><td>${x.n ? sign(x.score.mean, 1) : '–'}</td>`;
   return `<table class="two"><thead><tr><th>${title}</th><th>あなた<br>和了率</th><th>平均点</th><th>kdens<br>和了率</th><th>平均点</th></tr></thead><tbody>${rows.map(g => `<tr><td>${g.name}</td>${c(g.me)}${c(g.ai)}</tr>`).join('')}</tbody></table>`;
 }
-function habits(recs) {
+function styleView(recs) {
   const m = compare(rules, recs), v = (x, y) => y == null ? '–' : x.kind === 'r' ? pct(y) : y.toFixed(x.d), found = m.filter(x => x.sure || x.hint).sort((a, b) => a.p - b.p);
   const good = x => x.good ? (x.me - x.ai) * x.good > 0 ? 'plus' : 'minus' : '', tag = x => x.p == null ? '<span class="soft">少ない</span>' : x.sure ? `<b class="${good(x)}">確か</b>` : x.hint ? `<span class="${good(x)}">傾向</span>` : '<span class="soft">不明</span>';
   $('#found').innerHTML = found.length ? `<ul class="found">${found.map(x => `<li><b class="${good(x)}">${x.name}が${x.kind === 'm' && x.name.includes('巡目') ? x.me > x.ai ? '遅い' : '早い' : x.me > x.ai ? '高い' : '低い'}</b>${x.sure ? '' : '(傾向)'}<br><span class="num">あなた ${v(x, x.me)} / kdens ${v(x, x.ai)}</span></li>`).join('')}</ul>` : `<p class="soft">${recs.length < 20 ? '20局から判定します。' : 'kdensとはっきり違うと言える項目は、まだありません。局数が増えると見つかりやすくなります。'}</p>`;
@@ -658,16 +663,58 @@ function stats() {
     <section><h2>配牌の良さと結果</h2>${wait('deals')}<p class="small soft">配られた13枚の向聴数です(役は考えません)。同じ良さの配牌どうしで比べられます。</p></section>`,
     fans: () => `${fanSection(s, recs)}
     <section><h2>和了の大きさ</h2>${s.wins + s.aiWins ? `<table><thead><tr><th>番数</th><th>あなた</th><th>kdens</th></tr></thead><tbody>${s.bands.map(b => `<tr><td>${b.b > 99 ? b.a + '番以上' : b.a + '〜' + b.b + '番'}</td><td>${s.wins ? pct(b.me / s.wins) : '–'}<small>${b.me}/${s.wins}</small></td><td>${s.aiWins ? pct(b.ai / s.aiWins) : '–'}<small>${b.ai}/${s.aiWins}</small></td></tr>`).join('')}</tbody></table><p class="small soft">和了したときの番数の割合です。kdensは3人の和了の合計です。</p>` : '<p class="soft">まだ和了がありません。</p>'}</section>`,
+    spots: () => wait('spots'),
     review: () => `${choiceSection(recs, s)}`,
   };
   app.innerHTML = `<div class="page"><div class="lead"><div class="row between"><h1>累計 <span class="num ${cls(s.total)}">${sign(s.total)}</span></h1>
       <div class="seg" style="flex:1 1 250px;max-width:320px">${[['all', '全部'], [100, '直近100'], [30, '直近30']].map(([v, n]) => `<button data-range="${v}" aria-pressed="${String(range) === String(v)}">${n}</button>`).join('')}</div></div>
       <p>${s.n}局で1局平均 ${sign(s.score.mean, 1)}点</p>${part === 'power' ? '<svg class="chart" id="c1" role="img"></svg>' : ''}</div>
-    <div class="seg parts" role="group" aria-label="成績の種類">${[['power', '強さ'], ['style', '打ち方'], ['fans', '役'], ['review', '検討']].map(([v, n]) => `<button data-part="${v}" aria-pressed="${part === v}">${n}</button>`).join('')}</div>
+    <div class="seg parts" role="group" aria-label="成績の種類">${[['power', '強さ'], ['style', '打ち方'], ['spots', '課題'], ['fans', '役'], ['review', '検討']].map(([v, n]) => `<button data-part="${v}" aria-pressed="${part === v}">${n}</button>`).join('')}</div>
     ${PARTS[part]()}</div>`;
   stats.draw = part === 'power' ? () => { const a = $('#c1'), b = $('#c2'); if (a) lineChart(a, [{ v: s.curve, c: '#ff9a63', name: '累計' }], '累計点の推移'); if (b) lineChart(b, [{ v: D.me, c: '#e8743b', name: 'あなた' }, { v: D.ai, c: '#3f94e0', name: 'kdens' }], '同じ牌山での累計点の比較'); } : null;
-  if (part === 'style') { const el = $('#found'); setTimeout(() => { if (el.isConnected) habits(recs); }, 30); }   // replays every hand, so after the page is on screen
+  if (part === 'spots') { const el = $('#spots'); setTimeout(() => { spotsLater(el, recs); }, 30); }
+  if (part === 'style') { const el = $('#found'); setTimeout(() => { if (el.isConnected) styleView(recs); }, 30); }   // replays every hand, so after the page is on screen
   stats.ro?.disconnect(); stats.ro = new ResizeObserver(() => stats.draw?.()); stats.ro.observe($('.lead')); stats.draw?.();
+}
+/** Replays the hands a few at a time, so the page stays responsive. */
+const SPOT_MAX = 500;
+async function spotsLater(el, recs) {
+  const hs = recs.filter(h => h.an).slice(-SPOT_MAX);
+  for (let i = 0, t = performance.now(); i < hs.length; i++) {
+    spots(rules, hs[i]);
+    if (performance.now() - t > 40) { el.innerHTML = `<p class="soft">集計中… ${Math.round(i / hs.length * 100)}%</p>`; await new Promise(r => setTimeout(r)); t = performance.now(); if (!el.isConnected) return; }
+  }
+  if (el.isConnected) el.innerHTML = spotsView(recs);
+}
+const caseBtn = ({ h, r }, fan) => { const f = fan && r.diff?.far[AIMS.indexOf(fan)], left = f && (f[0] < 50 ? `${FAN_JP[fan]}まで: kdensの手はあと${f[0]}枚、あなたは${f[1] < 50 ? `あと${f[1]}枚` : '不可能に'}` : ''); return `<button data-rec="${esc(h.id)}" data-at="${r.k}"><span>あなた ${actName(r.act)}<small>kdensが選ぶ割合 ${rk(r.p)}</small></span><span>kdens ${actName(r.best)}<small>${rk(r.top)}</small></span>${left ? `<small class="wide">${left}</small>` : ''}</button>`; };
+const cases = (l, fan) => l.length ? `<div class="gaps">${l.map(c => caseBtn(c, fan)).join('')}</div>` : '';
+const habitName = (o, dir = o.dir) => o.fan ? dir > 0 ? `${aim(o.fan)}をもっと見る` : `${aim(o.fan)}にこだわりすぎ` : HABITS[o.i][dir > 0 ? 'more' : 'less'][0];
+const aim = f => f === 34 ? '全不靠・組合龍' : f === 49 ? '混一色・清一色' : FAN_JP[f];
+/** What to work on, fan by fan, then the situations; everything leads to the hands it comes from. */
+function spotsView(recs) {
+  const hs = recs.filter(h => h.an).slice(-SPOT_MAX);
+  if (!hs.length) return SOFT;
+  const rows = h => spots(rules, h), H = habits(rules, hs), L = H.list, all = situations(rules, hs), p1 = x => (x * 100).toFixed(0), tag = o => o.sure ? '' : '(傾向)', won = recs.filter(h => h.result.type !== 'draw' && h.result.winner === h.seat);
+  const share = f => won.length < 20 ? '' : `<br>あなたの和了に付いた割合 ${pct(won.filter(h => h.result.fans.some(([id]) => (MEANS[f] ?? [f]).includes(id))).length / won.length)}(大会のkdens ${pct(MEANS[f] ? null : (REF.fans[f] || 0) / REF.wins)})`.replace('(大会のkdens –)', '');
+  const found = L.filter(o => o.sure || o.hint).sort((a, b) => a.p - b.p).slice(0, 6), why = o => o.fan ? o.dir > 0 ? `kdensの切り方なら残った${aim(o.fan)}を、${o.more}回遠ざけています(逆は${o.less}回)。切る前に、あと何枚で${aim(o.fan)}になるかを数えましょう。${share(o.fan)}` : `kdensが見切った${aim(o.fan)}を、${o.less}回残しています(逆は${o.more}回)。ほかの役や速さと比べてみましょう。${share(o.fan)}` : `${o.text[1]}<br>${o.dir > 0 ? o.more : o.less}回(逆は${o.dir > 0 ? o.less : o.more}回)`;
+  const used = new Set(), shown = (l, fan) => { l.forEach(c => used.add(c.h.id + ':' + c.r.k)); return cases(l, fan); };
+  const lesson = o => `<div class="lesson"><h3>${habitName(o)}<small>${tag(o)}</small></h3><p>${why(o)}</p>${shown(o.cases, o.fan)}</div>`;
+  const bad = all.map((o, g) => ({ ...o, g })).filter(o => (o.sure || o.hint) && o.diff < 0).sort((a, b) => a.p - b.p).slice(0, 4), good = all.filter(o => (o.sure || o.hint) && o.diff > 0).sort((a, b) => a.p - b.p), tested = all.some(o => o.p != null);
+  const known = new Map(L.filter(o => o.sure || o.hint).map(o => [o.i, o.dir]));
+  const weak = o => { const t = typical(hs, rows, o.g, known); return `<div class="lesson"><h3>${o.name}<small>${tag(o)}</small></h3><p>一致率${p1(o.same)}%。同じ難しさのほかの場面では${p1(o.expect)}%です(${o.hands}局${o.n}手)。${t.length ? `<br>ここで多いずれ: ${t.map(q => `<b>${habitName(HABITS[q.i].fan ? { fan: HABITS[q.i].fan } : q, q.dir)}</b>(${q.n}回、逆は${q.back}回)`).join('、')}` : ''}</p>${shown(casesIn(hs, rows, o.g, t, used))}</div>`; };
+  const fans = L.filter(o => o.fan && o.more + o.less).sort((a, b) => b.more - a.more);
+  const wide = Math.max(0.1, ...all.filter(o => o.p != null).map(o => Math.abs(o.diff)));
+  const row = (o, g) => `<details class="sd" data-spot="${g}"><summary class="sr"><span>${o.name.replace(/の(打牌|鳴き判断)$/, '').replace(/での打牌$/, '')}<small>${o.n}手</small></span>${o.p == null ? '<span class="soft few">局数不足</span><em></em>' : `<span class="div"><i class="${o.diff < 0 ? 'neg' : ''}" style="width:${Math.abs(o.diff) / wide * 50}%"></i></span><em class="num">${o.diff > 0 ? '+' : o.diff < 0 ? '−' : ''}${Math.abs(o.diff * 100).toFixed(1)}</em>`}<span class="${o.sure ? o.diff > 0 ? 'plus' : 'minus' : 'soft'}">${o.sure ? '確か' : o.hint ? '傾向' : o.p == null ? '' : '不明'}</span></summary><div></div></details>`;
+  const list = k => [...new Set(all.filter(o => o.kind === k).map(o => o.split))].map(s => `<h4>${s}</h4>${all.map((o, g) => o.split === s ? row(o, g) : '').join('')}`).join('');
+  spotsView.open = g => cases(casesIn(hs, rows, g)) || '<p class="soft small">kdensと違う手はありません。</p>';
+  return `<section><h2>次に意識すること</h2>${found.length ? found.map(lesson).join('') : `<p class="soft">${H.n < 10 || hs.length < 12 ? `検討済みの局が12局以上になると判定を始めます(いま${hs.length}局)。` : 'はっきり癖と言えるものは、まだありません。下の表から、kdensと違う手を場面ごとに見られます。'}</p>`}
+    <p class="small soft">kdensと違う打牌をしたとき、<b>あなたの全体的なずれの大きさを差し引いても</b>多いずれを癖としています。似た癖は、一番はっきりしたものにまとめます。鳴きは、kdensの本命との違いをそのまま数えます。「(傾向)」は1項目だけ見れば珍しい差、印のないものは全項目を同時に比べても偶然とは言いにくい差です。ボタンを押すと、その場面の検討を開きます。</p></section>
+    <section><h2>遠ざけた役</h2>${fans.length ? `<table><thead><tr><th>役</th><th>遠ざけた</th><th>逆</th><th>癖</th></tr></thead><tbody>${fans.map(o => `<tr><td>${aim(o.fan)}</td><td>${o.more}回</td><td>${o.less}回</td><td>${o.p == null ? '<span class="soft">少ない</span>' : o.sure || o.hint ? `<span class="${o.dir > 0 ? 'minus' : ''}">${o.dir > 0 ? '見落とし' : 'こだわり'}${tag(o)}</span>` : '<span class="soft">不明</span>'}</td></tr>`).join('')}</tbody></table>` : '<p class="soft">まだありません。</p>'}
+    <p class="small soft">「遠ざけた」は、kdensの選択なら狙えた役が、あなたの選択で遠くなった回数。「逆」は、kdensが手放した役をあなたが残した回数です。狙えるとは、最短の手より1枚多いだけでその役を含む和了形になることです。1手で複数の役に数えることがあります。</p></section>
+    <section><h2>苦手な局面</h2>${bad.length ? bad.map(weak).join('') : `<p class="soft">${tested ? 'はっきり苦手と言える局面は、まだありません。' : `検討済みの局が15局以上になると判定を始めます(いま${hs.length}局)。`}</p>`}</section>
+    <section><h2>得意な局面</h2>${good.length ? `<ul class="found">${good.map(o => `<li><b class="plus">${o.name}</b>${tag(o)}<br><span class="num">一致率 ${p1(o.same)}% / 同じ難しさのほかの場面 ${p1(o.expect)}%</span></li>`).join('')}</ul>` : `<p class="soft">${tested ? 'はっきり得意と言える局面は、まだありません。' : 'まだ判定できません。'}</p>`}</section>
+    <section><h2>すべての局面</h2><p class="small soft">行を押すと、その局面でkdensと大きく違った手が出ます。</p><h3>打牌</h3>${list(0)}<h3>鳴きの判断</h3>${list(1)}
+    <p class="small soft">数字は、同じ難しさのほかの場面との一致率の差(ポイント)です。難しい場面ほど一致しにくいので、kdensの迷いの大きさで難しさをそろえ、<b>あなた自身のほかの場面</b>と比べています。kdensと違う手がすべて悪い手とは限りません。局面どうしは重なるので、1つの苦手が複数の行に出ることがあります。「危ない牌」は推定の放銃率が5%以上の牌です。最近の検討済み${hs.length}局が対象で、和了するかの判断とカンは含みません。</p></section>`;
 }
 function trend(t) {
   const x = t.filter(v => v != null);
@@ -677,14 +724,20 @@ function trend(t) {
 }
 
 // ---------- settings / data ----------
+const SHARED = '送るのは、牌山と全員の手順、kdensの検討結果の要約、日時、対局の長さ、席、この端末に付けた無作為の番号です。名前・連絡先・位置情報・端末の情報は送りません。全体の統計とAIとの比較に使い、作者だけが見ます。公開はしません。保存先はSupabase(外部のデータ保存サービス)で、通信の記録としてIPアドレスがサービス側に残ることがあります。訪問者数は、番号を付けずに、1日1回、初めてかどうかだけを数えます。';
+function askShare() {
+  if (!collect.ask || $('#sheet').hidden === false || view === 'table') return;
+  sheet(`<h2>対局データの提供のお願い</h2><p>このアプリで打った牌譜を作者に送って、統計の分析に協力してもらえますか。これまでにこの端末で打った対局も含みます。</p><p class="small soft">${SHARED}どちらを選んでも、遊べる内容は同じです。設定からいつでも変えられ、送った分も消せます。</p><div class="btns"><button data-do="shareyes">協力する</button><button data-do="shareno">送らない</button></div>`);
+}
 function data() {
   const o = (k, n) => `<label class="opt"><span>${n}</span><input type="checkbox" id="cfg-${k}" data-cfg="${k}" ${cfg[k] ? 'checked' : ''}></label>`;
-  const cloud = { none: 'この端末のブラウザにだけ保存しています。', connecting: 'クラウドに接続しています…', ok: store.dirty.size ? `クラウドへ送信中(残り${store.dirty.size}件)` : 'この端末とクラウドの両方に保存済みです。', error: `クラウドに保存できていません(${esc(store.cloudError)})。端末には残っています。` }[store.cloud];
+  const cloud = { none: collect.on && collect.s.ok ? 'この端末のブラウザに保存しています。' : 'この端末のブラウザにだけ保存しています。', connecting: 'クラウドに接続しています…', ok: store.dirty.size ? `クラウドへ送信中(残り${store.dirty.size}件)` : 'この端末とクラウドの両方に保存済みです。', error: `クラウドに保存できていません(${esc(store.cloudError)})。端末には残っています。` }[store.cloud];
   app.innerHTML = `<div class="page"><h1>設定</h1>
     <section><h2>対局</h2>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '向聴数・待ち・番数を表示')}${o('onetap', '1回のタップで打牌')}${o('numbers', '牌の隅に数字を表示')}
       <label class="opt"><span>進行の速さ</span><select id="cfg-speed">${[[80, '速い'], [200, 'ふつう'], [700, 'ゆっくり']].map(([v, n]) => `<option value="${v}" ${cfg.speed == v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></section>
     <section><h2>記録</h2><p>${store.list().length}局。${cloud}</p>${store.localError ? `<p class="small">端末に保存できません: ${esc(store.localError)}</p>` : ''}
       <div class="btns"><button data-do="export">すべて書き出す</button><button data-do="import">読み込む</button>${store.cloud === 'error' ? '<button data-do="sync">クラウドに再接続</button>' : ''}</div><input type="file" id="file" accept=".json,application/json" hidden></section>
+    ${collect.on ? `<section><h2>作者への対局データの提供</h2><p>${collect.s.ok ? `協力中です(送信済み${Object.keys(collect.s.sent).length}局)。` : '送っていません。'}</p><p class="small soft">${SHARED}</p><div class="btns">${collect.s.ok ? '<button data-do="shareoff">やめて、送った分も消す</button>' : '<button data-do="shareyes">協力する</button>'}</div></section>` : ''}
     <section><h2>リセット</h2><div class="btns"><button data-do="reset">牌譜と成績をすべて消す</button><button data-do="resetcfg">設定を初期状態に戻す</button></div></section>
     <section><h2>AI</h2><div class="aistat">${aiStatus()}</div>
       <p class="small soft">kdens3は、IJCAI 2026麻雀AI大会に出場した3モデルの平均で打つAIです(<a href="https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026">公開モデル</a>、MIT)。軽量化せず、そのままこの端末で動かしています。算番は<a href="https://github.com/ailab-pku/PyMahjongGB">PyMahjongGB</a>と同じ計算部品です。</p>
@@ -739,7 +792,7 @@ const DO = {
   full() { closeSheet(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('このブラウザでは全画面にできません')); },
   reset() {
     const n = store.list().length;
-    sheet(`<h2>牌譜と成績をすべて消しますか</h2><p>${n}局の牌譜、成績、検討結果${G ? 'と、途中の対局' : ''}を消します。${store.cloud === 'none' ? '' : 'クラウドに保存した分も消えます。'}元に戻せません。</p>
+    sheet(`<h2>牌譜と成績をすべて消しますか</h2><p>${n}局の牌譜、成績、検討結果${G ? 'と、途中の対局' : ''}を消します。${store.cloud === 'none' ? '' : 'クラウドに保存した分も消えます。'}元に戻せません。${collect.s.ok ? '作者に送った分は残ります。消すときは、先に「やめて、送った分も消す」を押してください。' : ''}</p>
       ${n ? '<p class="small soft">残しておきたい場合は、先に「すべて書き出す」で保存してください。あとで読み込めます。</p>' : ''}<div class="btns"><button class="pri" data-do="resetyes">すべて消す</button>${n ? '<button data-do="export">すべて書き出す</button>' : ''}<button data-do="close">やめる</button></div>`);
   },
   async resetyes() {
@@ -750,6 +803,9 @@ const DO = {
   update() { update(true); },
   resetcfg() { sheet('<h2>設定を初期状態に戻しますか</h2><p>牌譜と成績は消えません。</p><div class="btns"><button class="pri" data-do="resetcfgyes">設定を戻す</button><button data-do="close">やめる</button></div>'); },
   resetcfgyes() { for (const k in cfg) delete cfg[k]; Object.assign(cfg, DEFAULTS); ls.set('cfg', null); makeSheet(cfg.numbers); go('data'); toast('設定を戻しました'); },
+  shareyes() { closeSheet(); collect.answer(true).then(() => { if (view === 'data') data(); }); toast('ありがとうございます'); if (view === 'data') data(); },
+  shareno() { closeSheet(); collect.answer(false); toast('対局データは送りません'); },
+  async shareoff() { try { await collect.stop(); toast('送信をやめ、送った分を消しました'); } catch { toast('送信はやめました。送った分はまだ消せていません。通信できるときにもう一度押してください'); } if (view === 'data') data(); },
   help: fanTable, close: closeSheet,
   back() { const b = R.back; R = null; if (b === 'table' && T) { go('table'); resultSheet(); } else go(b === 'stats' ? b : 'records'); },
   reopen() { R.open = !R.open; drawReview(); },
@@ -784,6 +840,7 @@ document.addEventListener('click', e => {
   else if (d.jump) jump(+d.jump);
   else if (d.line) { R.line = d.line; R.k = 0; build(); drawReview(); }
 });
+document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.spot && d.open && !d.lastChild.innerHTML) d.lastChild.innerHTML = spotsView.open(+d.dataset.spot); }, true);
 document.addEventListener('input', e => {
   if (e.target.id !== 'seek') return;
   R.k = +e.target.value;
@@ -808,7 +865,9 @@ try {
   ai.load();
   let v = 'home'; try { v = sessionStorage.getItem('view') || 'home'; } catch { /* ok */ }
   if (G && v === 'table') openHand(); else go(TABS.includes(v) ? v : 'home');
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+  const greet = () => { collect.visit(); collect.flush(); askShare(); };
+  greet();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { update(); greet(); } });
 } catch (e) {
   app.innerHTML = `<p class="boot">起動できませんでした。<br>${esc(e.message)}<br><br>iOS 16.4以降のSafari、または新しいChromeで開いてください。</p>`;
 }
