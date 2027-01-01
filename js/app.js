@@ -1,16 +1,16 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=26fb235d';
-import { AI, Risk } from './ai.js?v=26fb235d';
-import { Store } from './store.js?v=26fb235d';
-import { Calls } from './calls.js?v=26fb235d';
-import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=26fb235d';
-import { compute, matches, describe, wilson } from './stats.js?v=26fb235d';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=26fb235d';
-import { AIMS, MEANS } from './yaku.js?v=26fb235d';
-import { Collect } from './collect.js?v=26fb235d';
-import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=26fb235d';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=26fb235d';
-import { REF } from './ref.js?v=26fb235d';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=26fb235d';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=602d2766';
+import { AI, Risk } from './ai.js?v=602d2766';
+import { Store } from './store.js?v=602d2766';
+import { Calls } from './calls.js?v=602d2766';
+import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=602d2766';
+import { compute, matches, describe, wilson } from './stats.js?v=602d2766';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=602d2766';
+import { AIMS, MEANS } from './yaku.js?v=602d2766';
+import { Collect } from './collect.js?v=602d2766';
+import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=602d2766';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=602d2766';
+import { REF } from './ref.js?v=602d2766';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=602d2766';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -37,7 +37,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = '26fb235d';   // set by tools/build_site.sh
+const VERSION = '602d2766';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -88,29 +88,37 @@ function fit() {
   set('--hw', hw); set('--inner', inner);
 }
 /** What the four seats need on the table: discards still lying there, melds and concealed tiles. */
-const needs = (h, me) => [0, 1, 2, 3].map(j => { const p = (me + j) % 4; return { d: h.rivers[p].filter(x => x.taken == null).length, m: h.packs[p].map(k => k.t === 3 ? 4 : 3), c: h.hands[p].length }; });
-const MS = 0.82, TH = 4 / 3;                                   // tiles beside the rivers, relative to a river tile; tile height
+const needs = (h, me) => [0, 1, 2, 3].map(j => { const p = (me + j) % 4; return { d: h.rivers[p].filter(x => x.taken == null).length, m: h.packs[p].map(k => k.t === 3 && !k.added ? 4 : 3), up: h.packs[p].map(k => !!k.added), c: h.hands[p].length }; });
+const MS = 0.82, TH = 4 / 3, UP = (2 - TH) * MS;               // tiles beside the rivers, relative to a river tile; tile height; what an added kong stands out
+/** How thick a side player's melds get in columns of the given length, in the order they are drawn. */
+function stack(n, len) {
+  let thick = 0, left = 0, up = false;
+  for (let i = n.m.length; i--;) {
+    const l = (n.m[i] + TH - 1) * MS + 0.15; if (l > left) { thick += MS * TH + 0.06; left = len; up = false; }
+    if (n.up[i] && !up) { up = true; thick += UP; }
+    left -= l;
+  }
+  return thick;
+}
 /** Fits the table into the free area with the largest river tile that works. All lengths in river tile widths. */
 function layout(need, open, myRows) {
   const { land, rev, inner, hw, H } = F, melded = !land && !rev && need[0].m.length;
-  const free = H - (land ? hw * TH + 8 : hw * TH * myRows + (melded ? hw * 0.8 : 0) + 14 + (rev ? 378 : 142)), corner = land && !rev ? 46 : 0;
+  const free = H - (land ? hw * TH + 8 : hw * TH * myRows + (melded ? hw * 0.8 : 0) + 14 + (rev ? 378 : 142) + (need[0].up.includes(true) ? hw * 0.32 : 0)), corner = land && !rev ? 46 : 0, top = 1.25 + (need[2].up.includes(true) ? UP : 0);
   const caps = land ? rev ? [7, 8, 9, 10, 11] : [11] : [6, 7], side = land ? [6] : rev ? [6, 7, 8] : [8, 9, 10];
   let best = null;
   for (const a of caps) for (const b of side) {
     const row = (j, n) => Math.max(1, Math.ceil(need[j].d / n)), r0 = row(0, a), r2 = row(2, a), r1 = Math.max(land ? 2 : 1, row(1, b)), r3 = Math.max(land ? 2 : 1, row(3, b)), hub = land ? 3 : 3.4;
     for (let w = Math.min(land ? 46 : 40, free / 6); w > 9 && !(best && w <= best.w); w -= 0.5) {
       const bh = free / w, bw = inner / w, len = bh - Math.max(1.2, corner / w), strip = j => {
-        let cols = 0, left = 0;
-        for (const n of need[j].m) { const l = (n + TH - 1) * MS + 0.15; if (l > left) { cols++; left = len; } left -= l; }
-        return { cols, thick: (open ? Math.ceil(need[j].c / Math.max(1, Math.floor((len - 0.25) / MS))) * MS * TH : 0.8) + cols * (MS * TH + 0.06) + 0.1 };
+        return { thick: (open ? Math.ceil(need[j].c / Math.max(1, Math.floor((len - 0.25) / MS))) * MS * TH : 0.8) + stack(need[j], len) + 0.1 };
       };
-      const s1 = strip(1), s3 = strip(3), high = 1.25 + (r0 + r2) * TH + hub + 0.3, wide = a + 0.4 + (r1 + r3) * TH + s1.thick + s3.thick;
+      const s1 = strip(1), s3 = strip(3), high = top + (r0 + r2) * TH + hub + 0.3, wide = a + 0.4 + (r1 + r3) * TH + s1.thick + s3.thick;
       if (high > bh || wide > bw || b > bh - 1.2 || (3 + TH) * MS > len) continue;
-      best = { w, a, b, r0, r1, r2, r3, s1, s3, bh, bw, len, hub: Math.min(bh - high + hub, land ? 4.6 : 5.5), high: high - hub };
+      best = { w, top, a, b, r0, r1, r2, r3, s1, s3, bh, bw, len, hub: Math.min(bh - high + hub, land ? 4.6 : 5.5), high: high - hub };
       break;
     }
   }
-  if (!best) return { w: 9, a: 11, b: 6, r0: 2, r1: 4, r2: 2, r3: 4, s1: { thick: 2 }, s3: { thick: 2 }, bh: free / 9, bw: inner / 9, len: free / 9 - 1.2, hub: 3, high: 8 };
+  if (!best) return { w: 9, top: 1.25, a: 11, b: 6, r0: 2, r1: 4, r2: 2, r3: 4, s1: { thick: 2 }, s3: { thick: 2 }, bh: free / 9, bw: inner / 9, len: free / 9 - 1.2, hub: 3, high: 8 };
   return best;
 }
 /**
@@ -127,18 +135,19 @@ function liveLayout() {
     const w = Math.min(land ? 42 : 36, free / (high + hub), inner / (a + 0.4 + 2 * q * TH + 2 * thick), free / (b + 1.25));
     if (L && w <= L.w) continue;
     const bh = free / w;
-    L = { w, a, b, r0: r, r1: q, r2: r, r3: q, s1: { thick }, s3: { thick }, bh, bw: inner / w, len: bh - Math.max(1.2, land ? 46 / w : 0), hub: Math.min(bh - high, land ? 4 : 5), high, live: true };
+    L = { w, top: 1.25, a, b, r0: r, r1: q, r2: r, r3: q, s1: { thick }, s3: { thick }, bh, bw: inner / w, len: bh - Math.max(1.2, land ? 46 / w : 0), hub: Math.min(bh - high, land ? 4 : 5), high, live: true };
   }
   liveLayout.key = F.key; return liveLayout.L = L;
 }
-/** Largest scale at which a side player's tiles fit into their strip. */
-function stripScale(L, n, open) {
+/** Largest scale at which a player's tiles fit into their strip; an added kong may stand out as far as the river does not reach. */
+function stripScale(L, n, open, j) {
+  const flat = { ...n, up: [] }, tall = n.up.includes(true), free = (cap, max) => (max - Math.min(max, Math.ceil(n.d / cap))) * TH;
+  if (j === 2) return tall ? Math.min(1, (L.top - 0.06 + Math.max(0, L.bh - L.high - L.hub) / 2 + free(L.a, L.r2)) / (2 * MS + 0.05)) : 1;
+  const room = L.s1.thick + Math.max(0, L.bw - 2 * L.s1.thick - L.a - 0.4 - (L.r1 + L.r3) * TH) / 2 + free(L.b, L.r1);
   for (let k = 1; k > 0.4; k -= 0.02) {
     const len = L.len / k;
-    let cols = 0, left = 0;
-    for (const m of n.m) { const l = (m + TH - 1) * MS + 0.15; if (l > left) { cols++; left = len; } left -= l; }
     const conc = open ? Math.ceil(n.c / Math.max(1, Math.floor((len - 0.25) / MS))) * MS * TH : 0.8;
-    if ((conc + cols * (MS * TH + 0.06)) * k <= L.s1.thick + 0.02) return k;
+    if ((conc + stack(flat, len)) * k <= L.s1.thick + 0.02 && (!tall || (conc + stack(n, len)) * k <= room)) return k;
   }
   return 0.4;
 }
@@ -316,7 +325,7 @@ function board(el, h, me, o = {}) {
   if (o.fixed) { o.fixed.key = F.key + o.open; o.fixed.L = L; o.fixed.small = L.hub * L.w < 74 || L.a * L.w < 126; if (o.fixed.small) o.takes = null; }   // no room in the middle: the panel shows them
   document.body.style.setProperty('--w', L.w + 'px');
   // Strips sit on the edges, the rivers and the hub in the middle of what is left.
-  const y0 = 1.25 + Math.max(0, L.bh - L.high - L.hub) / 2, hy = y0 + L.r2 * TH + 0.1 + L.hub / 2, mid = L.a + 0.4 + (L.r1 + L.r3) * TH;
+  const y0 = L.top + Math.max(0, L.bh - L.high - L.hub) / 2, hy = y0 + L.r2 * TH + 0.1 + L.hub / 2, mid = L.a + 0.4 + (L.r1 + L.r3) * TH;
   const x0 = L.s3.thick + (L.bw - L.s1.thick - L.s3.thick - mid) / 2, hx = x0 + L.r3 * TH + 0.2 + L.a / 2, sy = Math.max(1.2 + L.b / 2, Math.min(hy, L.bh - L.b / 2)), ly = L.bh - L.len / 2;
   const RIVER = [box(hx, hy + L.hub / 2 + 0.1 + L.r0 * TH / 2, L.a, L.r0 * TH, 0), box(hx + L.a / 2 + 0.2 + L.r1 * TH / 2, sy, L.b, L.r1 * TH, -90), box(hx, hy - L.hub / 2 - 0.1 - L.r2 * TH / 2, L.a, L.r2 * TH, 180), box(hx - L.a / 2 - 0.2 - L.r3 * TH / 2, sy, L.b, L.r3 * TH, 90)];
   const STRIP = [, box(L.bw - L.s1.thick / 2, ly, L.len, L.s1.thick, -90), box(L.bw / 2, 0.57, Math.min(18, L.bw), 1.12, 180), box(L.s3.thick / 2, ly, L.len, L.s3.thick, 90)];
@@ -326,7 +335,7 @@ function board(el, h, me, o = {}) {
     if (o.open) mine.sort((a, b) => a - b);
     const face = t => o.open ? tile(t) : '<i class="bk"></i>';
     const conc = j ? `<span class="conc">${mine.map(face).join('')}${drew == null ? '' : `<span class="drawn">${face(drew)}</span>`}</span>` : '';
-    return `<div class="river" ${RIVER[j]}>${river(h, p, j % 2 ? L.b : L.a, L['r' + j], last)}</div>${j ? `<div class="strip p${j}" ${L.live && j % 2 ? STRIP[j].replace('style="', `style="--v:calc(var(--w)*${stripScale(L, need[j], o.open).toFixed(2)});`) : STRIP[j]}>${conc}<span class="melds">${h.packs[p].slice().reverse().map(k => meld(k, p, o.open)).join('')}</span></div>` : ''}${o.calls?.[p] ? `<div class="call" style="left:calc(var(--w)*${CALL[j][0]});top:calc(var(--w)*${CALL[j][1]})"><span>${o.calls[p]}</span></div>` : ''}`;
+    return `<div class="river" ${RIVER[j]}>${river(h, p, j % 2 ? L.b : L.a, L['r' + j], last)}</div>${j ? `<div class="strip p${j}" ${L.live ? STRIP[j].replace('style="', `style="--v:calc(var(--w)*${stripScale(L, need[j], o.open, j).toFixed(2)});`) : STRIP[j]}>${conc}<span class="melds">${h.packs[p].slice().reverse().map(k => meld(k, p, o.open)).join('')}</span></div>` : ''}${o.calls?.[p] ? `<div class="call" style="left:calc(var(--w)*${CALL[j][0]});top:calc(var(--w)*${CALL[j][1]})"><span>${o.calls[p]}</span></div>` : ''}`;
   };
   const plate = p => { const j = (p - me + 4) % 4; return `<div class="p${j} ${h.phase !== 'end' && h.turn === p ? 'turn' : ''}" aria-label="${WHO[j]}"><b class="${p ? '' : 'east'}">${WIND[p]}</b>${o.total ? ` <b>${sign(o.total[j])}</b>` : ''} <span class="soft">残${h.walls[p].length}</span>${(o.takes?.[j] ?? []).map(s => ` <i>${s}</i>`).join('')}</div>`; };
   patch(el, [...[0, 1, 2, 3].map(wing), `<div class="hub ${L.hub * L.w < 68 ? 'tight' : ''} ${o.takes ? 'takes' : ''} ${o.fixed && L.hub * L.w < 50 ? 'tiny' : ''}" ${box(hx, hy, L.a, L.hub, 0)}>${[0, 1, 2, 3].map(plate).join('')}<div class="mid"><strong>${o.title ?? WIND[h.quan] + '場'}</strong>${o.note ? `<div class="assist">${L.hub * L.w < 68 ? o.note.replace('・有効牌', ' ') : o.note}</div>` : ''}</div></div>`]);
@@ -338,7 +347,7 @@ function patch(root, parts) {
 const BOARD = '<div class="board">' + '<div class="cell"></div>'.repeat(5) + '</div>';
 /** Your melds sit at the far right (above the hand in portrait play), scaled to leave the concealed tiles where they are. */
 function myMelds(h, me) {
-  const ks = h.packs[me], long = ks.reduce((a, k) => a + (k.t === 3 && !k.hidden ? 3 + TH : k.t === 3 ? 4 : 2 + TH), 0) + 0.2 * ks.length;
+  const ks = h.packs[me], long = ks.reduce((a, k) => a + (k.t === 3 && !k.hidden && !k.added ? 3 + TH : k.t === 3 ? 4 : 2 + TH), 0) + 0.2 * ks.length;
   const room = F.inner / F.hw - 0.2, free = F.land || F.rev ? room - (14 - 3 * ks.length) - 0.55 : 7.3;
   return `<div class="mine" style="--w:calc(var(--hw)*${Math.min(F.land || F.rev ? 0.82 : 0.56, free / (long || 1)).toFixed(3)})">${ks.slice().reverse().map(k => meld(k, me, true)).join('')}</div>`;
 }
@@ -453,7 +462,7 @@ function build() {
   R.steps = []; R.mine = []; R.fixed = null;                          // mine: the steps where your seat had a choice
   R.need = needs(h, rec.seat);
   // The board keeps one size through the whole hand: the most each seat ever needs.
-  const seen = () => needs(h, rec.seat).forEach((n, j) => { const m = R.need[j]; m.d = Math.max(m.d, n.d); m.c = Math.max(m.c, n.c); if (n.m.length >= m.m.length) m.m = n.m; });
+  const seen = () => needs(h, rec.seat).forEach((n, j) => { const m = R.need[j]; m.d = Math.max(m.d, n.d); m.c = Math.max(m.c, n.c); if (n.m.length >= m.m.length) [m.m, m.up] = [n.m, n.up]; });
   for (let i = 0; h.phase !== 'end' && i < moves.length;) { if (h.deciders().includes(rec.seat) && h.options[rec.seat].length > 1) R.mine.push(R.steps.length); const c = {}; for (const p of h.deciders()) c[p] = moves[i++]; R.steps.push(c); h.step(c); seen(); }
   R.k = Math.min(R.k, R.steps.length);
   if (R.line === 'real') R.beaten = !!h.beaten?.includes(rec.seat);

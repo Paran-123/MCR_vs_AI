@@ -19,11 +19,11 @@ export async function makeSheet(numbers) {
 export const tile = (t, cls = '') => { const k = t < 0 ? 34 : t; return `<i class="t ${cls}" data-t="${t}" style="background-position:${k % COLS / (COLS - 1) * 100}% ${Math.floor(k / COLS) * 50}%" role="img" aria-label="${t < 0 ? '裏' : TILE_JP[t]}"></i>`; };
 const side = t => `<i class="t side">${tile(t)}</i>`;
 
-/** A meld; the claimed tile lies sideways at the side it came from. */
+/** A meld; the claimed tile lies sideways at the side it came from, and the tile added to a pung lies on top of it. */
 export function meld(k, owner, open) {
   if (k.hidden) return `<span class="meld">${open ? tile(-1) + tile(k.tile) + tile(k.tile) + tile(-1) : tile(-1).repeat(4)}</span>`;
-  const rest = k.t === 1 ? [k.tile - 1, k.tile, k.tile + 1].filter(x => x !== k.take) : Array(k.t).fill(k.tile);
+  const rest = k.t === 1 ? [k.tile - 1, k.tile, k.tile + 1].filter(x => x !== k.take) : Array(k.added ? 2 : k.t).fill(k.tile);
   const s = rest.map(x => tile(x)), pos = [, 0, 1, s.length][(4 + owner - k.from) % 4];
-  s.splice(pos, 0, side(k.take));
+  s.splice(pos, 0, k.added ? `<span class="pile">${side(k.take).repeat(2)}</span>` : side(k.take));
   return `<span class="meld">${s.join('')}</span>`;
 }
