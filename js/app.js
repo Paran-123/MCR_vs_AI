@@ -1,16 +1,16 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=c5c3a3ef';
-import { AI, Risk } from './ai.js?v=c5c3a3ef';
-import { Store } from './store.js?v=c5c3a3ef';
-import { Calls } from './calls.js?v=c5c3a3ef';
-import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=c5c3a3ef';
-import { compute, matches, describe, wilson } from './stats.js?v=c5c3a3ef';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=c5c3a3ef';
-import { AIMS, MEANS } from './yaku.js?v=c5c3a3ef';
-import { Collect } from './collect.js?v=c5c3a3ef';
-import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=c5c3a3ef';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=c5c3a3ef';
-import { REF } from './ref.js?v=c5c3a3ef';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=c5c3a3ef';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=10ec9851';
+import { AI, Risk } from './ai.js?v=10ec9851';
+import { Store } from './store.js?v=10ec9851';
+import { Calls } from './calls.js?v=10ec9851';
+import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=10ec9851';
+import { compute, matches, describe, wilson } from './stats.js?v=10ec9851';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=10ec9851';
+import { AIMS, MEANS } from './yaku.js?v=10ec9851';
+import { Collect } from './collect.js?v=10ec9851';
+import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=10ec9851';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=10ec9851';
+import { REF } from './ref.js?v=10ec9851';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=10ec9851';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -37,7 +37,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = 'c5c3a3ef';   // set by tools/build_site.sh
+const VERSION = '10ec9851';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 

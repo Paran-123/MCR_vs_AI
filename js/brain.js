@@ -1,9 +1,9 @@
 // Works out the owner's figures away from the page (a module worker), so that the page never stalls. The page asks for what it shows; that comes first.
 // What was found per hand (slow) is kept in this browser until signing out, so a later visit only works on new hands.
-import { Rules } from './engine.js?v=c5c3a3ef';
-import { cache, spots } from './situ.js?v=c5c3a3ef';
-import { factCache, facts } from './stats.js?v=c5c3a3ef';
-import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, table, places, why, splits, chances } from './report.js?v=c5c3a3ef';
+import { Rules } from './engine.js?v=10ec9851';
+import { cache, spots } from './situ.js?v=10ec9851';
+import { factCache, facts } from './stats.js?v=10ec9851';
+import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, table, places, why, splits, chances, versusAI } from './report.js?v=10ec9851';
 
 const VER = new URL(import.meta.url).search || 'dev', DAY = 864e5, pause = () => new Promise(r => setTimeout(r)), rows = new Map();
 let rules = null, all = null, names = null, run = 0, kept = new Map(), picked = new Map(), saved = -1, busy = Promise.resolve();
@@ -28,6 +28,7 @@ const STEPS = {
   strength: [[], c => { const s = strength(c.hs); return { ...s, U: plain(s.U) }; }],
   peer: [[], c => { const S = strength(c.span); return { S: { sk: S.sk }, x: S.sk?.list.find(x => x.id === c.who) }; }],
   style: [[], async c => { await look(c, c.hs); const s = style(rules, c.hs); return { ...s, U: plain(s.U) }; }],
+  ai: [['strength'], c => versusAI(c.hs, strength(c.hs))],
   fans: [[], c => { const f = fans(c.hs); return { ...f, U: plain(f.U) }; }],
   weak: [[], async c => { await study(c, c.hs); const w = await weak(rules, c.hs); if (w.cost) { w.cost.big = []; for (const k of w.cost.kinds) { k.bad = slim(k.bad); k.good = slim(k.good); } for (const x of w.habits) x.cases = slim(x.cases); } return w; }],
   versus: [[], async c => { await look(c, c.span); await study(c, c.span); return versus(rules, c.hs, c.rest); }],

@@ -1,10 +1,10 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=c5c3a3ef';
-import { spots } from './situ.js?v=c5c3a3ef';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=c5c3a3ef';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText } from './view.js?v=c5c3a3ef';
-import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=c5c3a3ef';
+import { decode, replay } from './engine.js?v=10ec9851';
+import { spots } from './situ.js?v=10ec9851';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=10ec9851';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText } from './view.js?v=10ec9851';
+import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=10ec9851';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -81,7 +81,7 @@ const lossCases = V => (l, way) => l.length ? `<h4>${way === 'bad' ? '損が大�
 function findings(V) {
   // a page with nothing to tell yet takes one line with the others like it, instead of a box of its own
   const calm = [], it = (page, name, body) => { if (body.startsWith('<p>!')) { calm.push(go(tie(V, page), name)); return ''; } return `<li><h3>${go(tie(V, page), name + ' ›')}</h3>${body}</li>`; }, list = (l, none) => l.length ? `<ul>${l.slice(0, 4).map(x => `<li>${x}</li>`).join('')}</ul>` : `<p>${none}</p>`, { strength: S, style: st, fans: f, weak: w } = V;
-  const out = `${V.who ? '' : it('visits', '訪問', `<p>${weekText(V)}</p>`)}${it('power', '強さ', S ? `<p>${power(V)}</p>` : WAIT)}
+  const out = `${V.who ? '' : it('visits', '訪問', `<p>${weekText(V)}</p>`)}${it('power', '人とAI、どちらが強いか', S ? `<p>${power(V)}</p>` : WAIT)}
     ${it('style', '打ち方', st ? list(top2(st.list).map(x => says(x)), '!') : WAIT)}
     ${it('fans', '役', f ? list(top2(f.list).map(x => `<b>${x.name}</b>の和了がkdensより${x.me > x.ai ? '多い' : '少ない'}(${pc(x.me)}、kdensは${pc(x.ai)})${badge(x.level)}`), '!') : WAIT)}
     ${V.who ? '' : it('differ', '人による違い', V.vary ? list(top2(V.vary.list).map(x => `<b>${x.name}</b>は人によって違う${badge(x.level)}`), '!') : WAIT)}
@@ -101,7 +101,7 @@ const PART = ['牌の運', '和了の多さ', '和了の大きさ', '放銃の�
 /** What a part is made of, in numbers one can picture. */
 function partFacts(P, i) { const [w, d] = [P.win, P.lose], p = v => v == null ? '–' : sg(v, 0) + '点'; return [null, [pc(w[0].r), pc(w[1].r)], [p(w[0].s), p(w[1].s)], [pc(d[0].r), pc(d[1].r)], [p(d[0].s), p(d[1].s)], null][i]; }
 const partChart = (P, A, B) => forest(P.list.map((x, i) => { const f = partFacts(P, i); return { name: x.name, sub: f ? `${f[0]}、${B} ${f[1]}` : i ? 'ツモられた点と、8点の支払い' : '配牌やツモの良し悪し', est: x.diff, lo: x.lo ?? undefined, hi: x.hi ?? undefined, text: x.lo == null ? `${sg(x.diff)}点<small>回数不足</small>` : undefined, level: x.level === 'luck' ? undefined : x.level }; }), 1, '点') + small(`右ほど${A}の得です(1局あたりの点)。${BAND}「牌の運」は、同じ牌山をkdensが打った点数から見積もり、ほかの項目からは取り除いてあります。そのため、配牌が悪いわりに和了した人は、和了率が同じでも「和了の多さ」がプラスになります${P.reviewed < P.n + P.m ? '(検討済みの局だけ)' : ''}。`);
-const partTable = (P, A, B) => grid(['内訳', A, B, '点への影響', '95%の範囲', '補正後のp値', '前半', '後半'], [...P.list.map((x, i) => { const f = partFacts(P, i) ?? ['', '']; return [x.name, f[0], f[1], sg(x.diff), x.lo == null ? '回数不足' : `${sg(x.lo)}〜${sg(x.hi)}`, pv(x.adj), sg(x.early), sg(x.late)]; }), ['<b>合計</b>', '', '', `<b>${sg(P.raw.diff)}</b>`, P.raw.lo == null ? '–' : `${sg(P.raw.lo)}〜${sg(P.raw.hi)}`, '', '', '']]) + small(`前半・後半は、${A}の対局を古い順に半分に分けたものです。両方で同じ向きなら、たまたまではない見込みが上がります(40局から)。「多さ」は回数の差を2人の平均の大きさで、「大きさ」は1回の点の差を2人の平均の回数で点に直したものです。`.replaceAll('2人', B === 'ほかの人' ? '両方' : '2人'));
+const partTable = (P, A, B) => grid(['内訳', A, B, '点への影響', '95%の範囲', '補正後のp値', '前半', '後半'], [...P.list.map((x, i) => { const f = partFacts(P, i) ?? ['', '']; return [x.name, f[0], f[1], sg(x.diff), x.lo == null ? '回数不足' : `${sg(x.lo)}〜${sg(x.hi)}`, pv(x.adj), sg(x.early), sg(x.late)]; }), ['<b>合計</b>', '', '', `<b>${sg(P.raw.diff)}</b>`, P.raw.lo == null ? '–' : `${sg(P.raw.lo)}〜${sg(P.raw.hi)}`, '', '', '']]) + small(`前半・後半は、${A}の対局を古い順に半分に分けたものです。両方で同じ向きなら、たまたまではない見込みが上がります(40局から)。「多さ」は回数の差を2人の平均の大きさで、「大きさ」は1回の点の差を2人の平均の回数で点に直したものです。`.replaceAll('2人', B === 'ほかの人' || B === 'kdens' ? '両方' : '2人'));
 function partText(P, A, B) {
   const up = P.raw.diff >= 0, s = up ? 1 : -1, real = P.list.slice(1).filter(x => x.diff * s > 0).sort((a, b) => (b.diff - a.diff) * s), sure = top2(real), luck = P.list[0].diff, big = sure[0] ?? real[0], share = Math.abs(P.raw.diff) >= 0.5 && luck * s > 0 ? luck / P.raw.diff : 0;
   return `${A}は${B}より、1局平均で<b>${Math.abs(P.raw.diff).toFixed(1)}点${up ? '多く勝って' : '負けて'}います</b>。${share > 1 ? `ただし牌の運が${sg(luck)}点あり、<b>運を除くと${sg(P.fair.diff)}点</b>です。` : share >= 0.3 ? `そのうち${Math.abs(luck).toFixed(1)}点は牌の運です。` : ''}${sure.length ? `運のほかでは、${sure.map(x => `<b>${x.name}</b>(${sg(x.diff)}点)${badge(x.level)}`).join('と')}が${up ? '勝因' : '敗因'}です。` : big ? `運のほかで一番大きいのは<b>${big.name}</b>(${sg(big.diff)}点)ですが、まだ偶然でも説明できる大きさです。` : ''}`;
@@ -116,6 +116,30 @@ function reasons(W, me, up) {
   for (const x of top2(W.fans.list)) add(x.name + 'の和了', `和了の${pc(x.me)}に付いていて、ほかの人は${pc(x.ai)}です${badge(x.level)}`);
   return out.slice(0, 5).join('') || `<li><p>打ち方や判断に、確かに言える${up ? '勝因' : '敗因'}はまだ見つかっていません。局数が増えると分かってきます。いまの数字は下の内訳にあります。</p></li>`;
 }
+
+// ---------- people against kdens ----------
+const clip = (x, d = 0) => x.lo == null ? '' : `${pc(Math.max(0, x.lo), d)}〜${pc(Math.min(1, x.hi), d)}`;
+/** Who is stronger, in one glance. */
+function aiTop(V) {
+  const S = V.strength, A = V.ai, x = V.peer?.x, me = V.who || '人', p = x ? phi(x.est / x.sd) : A?.chance; if (p == null) return A ? '' : WAIT;
+  const a = Math.round(p * 100), all = A?.people ?? [], up = all.filter(q => q.p >= 0.975).length, down = all.filter(q => q.p <= 0.025).length;
+  return `<svg class="odds" aria-hidden="true"><rect class="fnew" width="${a}%" height="14" rx="3"/><rect class="fback" x="${a}%" width="${100 - a}%" height="14" rx="3"/></svg>`
+    + `<div class="key"><span><i class="new"></i>${me}の方が強い確率 <b>${a < 1 ? '1%未満' : a > 99 ? '99%以上' : a + '%'}</b></span><span><i class="back"></i>kdensの方が強い確率 <b>${a < 1 ? '99%以上' : a > 99 ? '1%未満' : 100 - a + '%'}</b></span></div>`
+    + (V.who || !A ? '' : tiles([tile('kdensより強い人の割合', A.share ? pc(A.share.est, 0) : '–', A.share ? `推定。95%の範囲 ${clip(A.share)}` : '5局以上打った人が10人になると計算'), tile('強いと言える人', up + '人', `${all.length}人中。確率97.5%以上`), tile('弱いと言える人', down + '人', `${all.length}人中。確率97.5%以上`)]));
+}
+/** The same question asked in several ways. */
+function aiWays(V) {
+  const A = V.ai; if (!A) return WAIT; const me = V.who || '人', W = A.walls, c = V.weak?.cost?.total, o = [];
+  if (W?.diff != null) o.push({ name: '同じ牌山での直接対決', sub: `${me} ${sg(W.me)}点、kdens ${sg(W.ai)}点`, est: W.diff, lo: W.lo ?? undefined, hi: W.hi ?? undefined });
+  if (c?.me != null) o.push({ name: '判断だけの比較', sub: 'kdensと違う手による損得', est: -c.me, lo: c.lo == null ? undefined : -c.hi, hi: c.hi == null ? undefined : -c.lo });
+  return (o.length ? forest(o, 1, '点') : small('検討済みの対局がまだありません。')) + (V.weak ? '' : small('判断の分は分析中…')) + (W ? `<p>同じ牌山・同じ席で${W.n}局を打ち比べると、${me}の点が上だったのは<b>${W.up}局</b>、kdensが上だったのは<b>${W.n - W.up - W.same}局</b>、同点は${W.same}局です。</p>` + small('1局の大きさが違うので、上だった局数が少なくても点数では勝っていることがあります。') : '') + small('1局あたりの点で、右ほど人の勝ちです。「同じ牌山での直接対決」は、その人の席にkdensが座って同じ牌山を打った場合との差です。「判断だけの比較」は、手の良し悪しをkdens側の計算で測るので、kdensに有利に出やすい見方です。');
+}
+function aiFar(V) {
+  const A = V.ai; if (!A) return WAIT; const n = x => `${num(x.n)}局${x.n >= 16 ? `<small>${x.n / 16}一荘</small>` : ''}`, me = V.who || '人';
+  return (A.ahead.length ? grid(['長さ', '回数', 'kdensより上', '95%の範囲'], A.ahead.map(x => [x.len + '局', num(x.n), pc(x.diff, 0), x.n < 10 ? '回数不足' : clip(x)])) + small(`最後まで打った対局で、同じ卓のkdens 1人ずつと点を比べた結果です(同点は半分)。50%なら互角です。`) : small('最後まで打った対局がまだありません。'))
+    + (A.far ? `<h3>いまの推定の強さで打ち続けたら</h3>` + grid(['局数', 'kdensより上', '95%の範囲'], A.far.map(x => [n(x), pc(x.est, 0), clip(x)])) + small(`${me}が、同じ卓のkdens 1人より点が上になる確率です。1局だけでは強さの差はほとんど出ず、たくさん打つほど強い方が上になります。範囲は、強さの推定の誤差から来るものです。`) : '');
+}
+const aiPeople = V => { const A = V.ai; if (!A) return WAIT; if (!A.people?.length) return small('5局以上打った人が2人になると表示します。'); const row = x => ({ name: V.names.get(x.id), to: V.names.get(x.id) + '-power', sub: `${x.n}局`, est: x.est, lo: x.lo, hi: x.hi, text: `${pc(x.p, 0)}<small>${sg(x.est)}点</small>` }), l = A.people; return forest(l.slice(0, 15).map(row), 1, '点') + (l.length > 15 ? `<details class="cut"><summary>残りの${l.length - 15}人</summary>${forest(l.slice(15, 200).map(row), 1, '点')}</details>` : '') + small('右の%は、その人がkdensより強い確率です。点は1局あたりで、牌の運と局数の少なさを差し引いてあります。0がkdensと互角です。'); };
 
 // ---------- pages ----------
 const count = (V, d) => { const by = new Map(); for (const h of V.hs) { const k = dayOf(h.at), x = by.get(k) ?? [0, new Set()]; x[0]++; x[1].add(h.player); by.set(k, x); } return d.map(x => ({ day: x.day, n: by.get(x.day)?.[0] ?? 0, fresh: 0, p: by.get(x.day)?.[1].size ?? 0 })); };
@@ -138,7 +162,9 @@ export const pages = {
     const L = S.learn[0], P = S.path, pl = V.places, K = V.links, rows = [{ name: '実際の点数', est: S.raw.diff, lo: S.raw.lo, hi: S.raw.hi }, { name: '牌の運を除いた点数', sub: `検討済み${S.reviewed}局で補正`, est: S.adj.diff, lo: S.adj.lo, hi: S.adj.hi }];
     if (S.head?.kind === 'people') rows.push({ name: '平均的なプレイヤー', sub: '打つ量の多い人に偏らない', est: S.head.mean, lo: S.head.lo, hi: S.head.hi });
     if (V.peer?.x) rows.push({ name: '実力の推定', sub: '少ない局数の分、全体の平均に寄せた値', est: V.peer.x.est, lo: V.peer.x.est - 1.96 * V.peer.x.sd, hi: V.peer.x.est + 1.96 * V.peer.x.sd });
-    return few(S.U, V.who) + sec('kdensと比べた強さ', power(V), forest(rows, 1, '点') + small(`1局あたりの点で、0がkdensと互角です。${BAND}「牌の運を除いた点数」は、同じ牌山の同じ席をkdensが打った結果を使い、牌の良し悪しの分を差し引いたものです。`))
+    return few(S.U, V.who) + sec(`${V.who || '人'}とkdens、どちらが強いか`, power(V), aiTop(V)) + sec('kdensと比べた強さ', '', forest(rows, 1, '点') + small(`1局あたりの点で、0がkdensと互角です。${BAND}「牌の運を除いた点数」は、同じ牌山の同じ席をkdensが打った結果を使い、牌の良し悪しの分を差し引いたものです。`))
+      + sec('別の測り方でも確かめる', '', aiWays(V)) + sec('kdensより上になる割合', '', aiFar(V)) + (V.who ? '' : sec('1人ずつ、kdensと比べる', '', aiPeople(V)))
+      + (V.ai?.split ? sec('kdensとの点差の内訳', partText(V.ai.split, V.who || '人', 'kdens'), partChart(V.ai.split, V.who || '人', 'kdens'), partTable(V.ai.split, V.who || '人', 'kdens')) : '')
       + (P.length > 2 ? sec('推定の移り変わり', '局数が増えると、帯が狭くなって本当の強さに近づきます。', fig('fp', '局数と強さの推定', e => lines(e, { x: P.map(x => x.n), me: P.map(x => x.est), lo: P.map(x => x.lo), hi: P.map(x => x.hi), cut: Math.floor(P.length / 3), unit: '', say: i => `${P[i].n}局の時点: 1局あたり${sg(P[i].est)}点(${sg(P[i].lo)}〜${sg(P[i].hi)})` })) + small('この帯は、途中のどの時点で見ても95%の確かさが保たれる広めの範囲です。帯が0の線から離れたら、そこで結論を出してかまいません。')) : '')
       + (S.head?.se ? sec('あと何局で判定できるか', '', grid(['本当の差(1局あたり)', '必要な局数(合計)', 'いまの達成度'], [1, 2, 3, 5].map(d => { const n = need(S.adj.se ?? S.head.se, S.n, d); return [d + '点', '約' + num(round(n)), pc(Math.min(1, S.n / n), 0)]; })) + small('本当にその大きさの差があるとき、8割の確率で見つけられる局数の目安です。')) : '')
       + sec('点差が生まれた所', top2(S.flow).length ? '' : 'どこで差が付いたかは、まだ分かりません。', forest(S.flow.map(x => ({ name: x.name, est: x.diff, lo: x.lo, hi: x.hi, level: x.level })), 1, '点'), grid(['内訳', V.who || 'プレイヤー', 'kdens', '差', '補正後のp値'], S.flow.map(x => [x.name, sg(x.me), sg(x.ai), sg(x.diff), pv(x.adj)])) + small('1局あたりの点です。全部を足すと、実際の点数のkdensとの差になります。'))
@@ -245,7 +271,7 @@ export const pages = {
   },
   method() {
     return sec('判定の4段階', '', grid(['表示', '意味'], [['<span class="lv sure">はっきり</span>', '差があると言えます。たくさんの項目を比べても、何度この画面を見ても、間違える確率は5%以下になるよう作っています'], ['<span class="lv hint">ありそう</span>', 'いま見る限り差がありそうです。データが増えると消えることもあります'], ['<span class="lv same">ほぼ同じ</span>', '差があっても1割より小さいと言えます'], ['まだ分からない', 'データが足りないか、偶然で説明できる範囲です。「差がない」という意味ではありません']]).replace('class="scroll"', 'class="wrap"'))
-      + sec('間違えないための工夫', '', `<ul><li><b>人ごとに数える</b>: 10人以上が偏りなく打っているときは、同じ人の対局を1つのまとまりとして誤差を出します。たくさん打つ人に結果が引っぱられるのを防ぎます。</li><li><b>比べる項目の多さ</b>: 20項目を比べれば、差がなくても1つくらいは「珍しい差」が出ます。その分を差し引いています(Holm法)。表のp値は補正後です。</li><li><b>何度も見ること</b>: データが増えるたびに見ていると、偶然の差にいつか当たります。「はっきり」には、いつ見ても確かさが保たれる判定を使っています(${KEEP}局前後で最も敏感)。</li><li><b>運を除く</b>: 同じ牌山・同じ席をkdensが打った結果を使い、牌の良し悪しの分を合計ます。</li><li><b>少ない局数の人</b>: 成績のほとんどが運なので、全体の平均に寄せて推定します。</li><li><b>人どうしの比較</b>: 順位は1つに決めず、ありえる幅で示します。2人の比較の「はっきり」は、選べる組み合わせの数も補正しています。</li><li><b>勝因・敗因</b>: 成績の良い人・悪い人を選んで見ると、運の良し悪しも一緒に選んでしまいます。「はっきり」は、選べる人の数だけ厳しくしています。差がないデータで一番の人・最下位の人を選んで確かめたところ、点差の内訳に「ありそう」が1つでも出たのは3〜4%、「はっきり」は0%でした(約3,900回)。</li></ul>`)
+      + sec('間違えないための工夫', '', `<ul><li><b>人ごとに数える</b>: 10人以上が偏りなく打っているときは、同じ人の対局を1つのまとまりとして誤差を出します。たくさん打つ人に結果が引っぱられるのを防ぎます。</li><li><b>比べる項目の多さ</b>: 20項目を比べれば、差がなくても1つくらいは「珍しい差」が出ます。その分を差し引いています(Holm法)。表のp値は補正後です。</li><li><b>何度も見ること</b>: データが増えるたびに見ていると、偶然の差にいつか当たります。「はっきり」には、いつ見ても確かさが保たれる判定を使っています(${KEEP}局前後で最も敏感)。</li><li><b>運を除く</b>: 同じ牌山・同じ席をkdensが打った結果を使い、牌の良し悪しの分を合計ます。</li><li><b>少ない局数の人</b>: 成績のほとんどが運なので、全体の平均に寄せて推定します。</li><li><b>人どうしの比較</b>: 順位は1つに決めず、ありえる幅で示します。2人の比較の「はっきり」は、選べる組み合わせの数も補正しています。</li><li><b>勝因・敗因</b>: 成績の良い人・悪い人を選んで見ると、運の良し悪しも一緒に選んでしまいます。「はっきり」は、選べる人の数だけ厳しくしています。差がないデータで一番の人・最下位の人を選んで確かめたところ、点差の内訳に「ありそう」が1つでも出たのは3〜4%、「はっきり」は0%でした(約3,900回)。</li><li><b>人とAI</b>: 「kdensより強い人の割合」は、打った人の強さの平均とばらつきから推定しています。強さの分かっている模擬データ1,200回で、95%の範囲に本当の割合が入ったのは95%でした。</li></ul>`)
       + sec('正しさの確認', '本当は差がないデータをコンピューターで作り、判定が間違える割合を確かめました。', grid(['差がないのに、47回見るうちに「差がある」と出た', '割合'], [['ふつうの判定(p値が5%未満)', '38〜46%'], ['このサイトの「はっきり」', '1〜4%']]).replace('class="scroll"', 'class="wrap"') + grid(['95%の範囲に本当の値が入った割合', ''], [['人ごとに数える(このサイト)', '94〜95%'], ['局だけで数える', '約87%'], ['2人の実力の差(人同士の比較)', '93〜99%'], ['順位の幅', '約99%']]).replace('class="scroll"', 'class="wrap"'))
       + sec('分からないこと', '', '<ul><li>同意しなかった人のことは分かりません。</li><li>P1、P2…がだれなのかは分かりません。端末を変えた人は別の人として数えます。</li><li>相手はいつもkdensなので、人間どうしの対局での強さとは違うことがあります。</li><li>「損した点」は、このアプリの推定した期待点をもとにしています。</li></ul>');
   },

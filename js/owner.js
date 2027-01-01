@@ -1,10 +1,10 @@
 // The owner's page: signs in to the store and shows the report. What protects the data is the store itself (tools/collect.sql):
 // it gives rows to the owner's sign-in only, so this page can be public without showing anything.
-import { STORE, parcel } from './collect.js?v=c5c3a3ef';
-import { Rules } from './engine.js?v=c5c3a3ef';
-import { brief } from './situ.js?v=c5c3a3ef';
-import { people, standing } from './report.js?v=c5c3a3ef';
-import { pages, sheets, wire } from './owner-pages.js?v=c5c3a3ef';
+import { STORE, parcel } from './collect.js?v=10ec9851';
+import { Rules } from './engine.js?v=10ec9851';
+import { brief } from './situ.js?v=10ec9851';
+import { people, standing } from './report.js?v=10ec9851';
+import { pages, sheets, wire } from './owner-pages.js?v=10ec9851';
 
 const main = document.getElementById('main'), KEY = 'owner-session', $ = s => main.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -83,9 +83,9 @@ async function leave() { const s = session; watch.end(); session = null; all = n
 const today = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), DAY = 864e5;
 // ---------- where we are: the part of the address after # ----------
 // (nothing) summary; #visits #power #style #fans #weak #people #rank #differ #duel #duel-P3-P7 #why #why-P3 #method; #P3 one person, #P3-style …; #hand-ID one hand, #hand-ID@all and #hand-ID@STEP its full review
-const TABS = { top: '概要', people: '人', power: '強さ', style: '打ち方', fans: '役', weak: '苦手', visits: '訪問', method: '統計の方法' };
+const TABS = { top: '概要', people: '人', power: '人とAI', style: '打ち方', fans: '役', weak: '苦手', visits: '訪問', method: '統計の方法' };
 const FOLK = { people: '成績表', rank: '順位', why: '勝因・敗因', differ: '違い', duel: '2人の比較' };
-const MINE = { top: 'まとめ', power: '強さ', style: '打ち方', fans: '役', weak: '苦手', hands: '対局' };
+const MINE = { top: 'まとめ', power: 'AIとの差', style: '打ち方', fans: '役', weak: '苦手', hands: '対局' };
 function here() {
   const h = decodeURIComponent(location.hash.slice(1)), p = /^(P\d+)(?:-([a-z]+))?$/.exec(h), g = /^hand-([\w-]{3,60})(?:@(\d+|all))?$/.exec(h);
   if (g) return { page: 'hand', who: '', id: g[1], open: g[2] };
@@ -103,8 +103,8 @@ let ids = new Map(), spans = new Map(), warm = true, done0 = false;
 /** The hands of the chosen period, all or one person's; the same list as long as nothing changes. */
 function part(who) { const k = key(who) + '|' + since(); if (!spans.has(k)) spans.set(k, { hs: all.filter(h => h.at >= since() && (!who || h.player === ids.get(who))), rest: who ? all.filter(h => h.at >= since() && h.player !== ids.get(who)) : [] }); return spans.get(k); }
 /** What each page shows, in the order it is worked out; the page stands as soon as the first is there. Everything else waits until after that. */
-const WANT = { top: ['strength', 'fans', 'style', 'vary', 'weak'], power: ['strength', 'places', 'links'], style: ['style'], fans: ['fans'], weak: ['weak'], people: ['strength', 'quick', 'sums', 'table'], rank: ['strength', 'ranks', 'chances'], differ: ['vary'], duel: ['strength'], why: ['strength', 'splits'] };
-const MINES = { top: ['strength', 'peer', 'quick', 'fans', 'style', 'sums', 'table', 'weak', 'versus'], power: ['strength', 'peer', 'places'], style: ['style', 'versus'], fans: ['fans'], weak: ['weak'], hands: ['sums'] };
+const WANT = { top: ['strength', 'fans', 'style', 'vary', 'weak'], power: ['strength', 'ai', 'weak', 'places', 'links'], style: ['style'], fans: ['fans'], weak: ['weak'], people: ['strength', 'quick', 'sums', 'table'], rank: ['strength', 'ranks', 'chances'], differ: ['vary'], duel: ['strength'], why: ['strength', 'splits'] };
+const MINES = { top: ['strength', 'peer', 'quick', 'fans', 'style', 'sums', 'table', 'weak', 'versus'], power: ['strength', 'peer', 'ai', 'weak', 'places'], style: ['style', 'versus'], fans: ['fans'], weak: ['weak'], hands: ['sums'] };
 const wants = at => (at.who ? MINES : WANT)[at.page] ?? [];
 /** Who is looked at on the page about one or two people: the best, unless somebody else was chosen. */
 const picks = (at, R) => { if (at.page === 'duel') return at.a && at.b && at.a !== at.b ? [['duels', at.a + at.b]] : []; if (at.page !== 'why') return []; const a = at.a ?? standing(part('').hs)[0]?.id; return a ? [['whys', a]] : []; };
@@ -124,7 +124,7 @@ function show() {
   const at = here(), { page, who, id, open } = at, k = key(who); watch.show(open && all.find(h => h.id === id), open);
   if (!done.has(k)) done.set(k, {}); const R = done.get(k); draw(); if (full(R, at)) return;
   const pick = picks(at, R); if (!wants(at).length && !pick.length) return;
-  brain.ask({ days, who: ids.get(who) ?? '', from: since(), want: wants(at), pick, a: pick[0]?.[0] === 'whys' ? pick[0][1] : at.a, b: at.b, then: warm ? who ? ['strength', 'peer', 'sums', 'style', 'fans', 'places', 'table', 'weak', 'versus'] : ['ranks', 'chances', 'sums', 'table', 'splits', 'style', 'fans', 'places', 'weak', 'links', 'vary'] : [] });
+  brain.ask({ days, who: ids.get(who) ?? '', from: since(), want: wants(at), pick, a: pick[0]?.[0] === 'whys' ? pick[0][1] : at.a, b: at.b, then: warm ? who ? ['strength', 'peer', 'ai', 'sums', 'style', 'fans', 'places', 'table', 'weak', 'versus'] : ['ranks', 'chances', 'ai', 'sums', 'table', 'splits', 'style', 'fans', 'places', 'weak', 'links', 'vary'] : [] });
 }
 /** The worker: takes in hands and answers the page. */
 const brain = (() => {
@@ -138,7 +138,7 @@ const brain = (() => {
       if (wants(at).includes(d.name) || d.id) soon();
     } else if (d.n !== n) return; else if (d.part != null) { const e = $('#wait'); if (e) e.textContent = `分析中… ${Math.round(d.part * 100)}%`; } else if (d.error) $('#body').innerHTML = `<p class="err">分析できませんでした: ${esc(d.error)}</p>`;
   };
-  const up = () => { if (w) return w; w = new Worker(new URL('./brain.js?v=c5c3a3ef', import.meta.url), { type: 'module' }); w.onmessage = on; w.onerror = e => { e.preventDefault?.(); w.terminate(); w = null; put = [...rows.values()]; reset = true; last = null; got?.no(new Error('分析を始められませんでした。ページを読み込み直してください。')); }; return w; };
+  const up = () => { if (w) return w; w = new Worker(new URL('./brain.js?v=10ec9851', import.meta.url), { type: 'module' }); w.onmessage = on; w.onerror = e => { e.preventDefault?.(); w.terminate(); w = null; put = [...rows.values()]; reset = true; last = null; got?.no(new Error('分析を始められませんでした。ページを読み込み直してください。')); }; return w; };
   return { take: tell => new Promise((ok, no) => { got = { ok, no, tell }; up().postMessage({ put, reset }); put = []; reset = false; }).finally(() => { got = null; }), ask: q => up().postMessage({ ...q, n: ++n }), end() { w?.terminate(); w = null; got?.no(new Error('logout')); } };
 })();
 let later = 0; const soon = () => { later ||= setTimeout(() => { later = 0; if (!all) return; const at = here(); if (!stale.get(key(at.who)) || full(done.get(key(at.who)), at)) { stale.delete(key(at.who)); draw(); } }, 16); };

@@ -1,11 +1,11 @@
 // What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
 // Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
-import { Hand, unpackWalls } from './engine.js?v=c5c3a3ef';
-import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=c5c3a3ef';
-import { FAN_JP, FAN_PT } from './tiles.js?v=c5c3a3ef';
-import { METRICS, FLOW, pace } from './deep.js?v=c5c3a3ef';
-import { TILT } from './analysis.js?v=c5c3a3ef';
-import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=c5c3a3ef';
+import { Hand, unpackWalls } from './engine.js?v=10ec9851';
+import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=10ec9851';
+import { FAN_JP, FAN_PT } from './tiles.js?v=10ec9851';
+import { METRICS, FLOW, pace } from './deep.js?v=10ec9851';
+import { TILT } from './analysis.js?v=10ec9851';
+import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=10ec9851';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */
@@ -211,9 +211,9 @@ function shares(A, B) {
  * walls foretells), how often and how big the wins and the deals into a win are, and what other people's wins cost. "How often" is the difference in
  * frequency at the average size of both sides, "how big" the rest, so neither side is the yardstick. Luck is taken out of each part by itself.
  */
-export function parts(A, B, times = 1, by = h => h) {
+export function parts(A, B, times = 1, by = h => h, own = h => h) {
   const { f, g, w, d, B0, pt, sh, reviewed } = shares(A, B), nA = A.length, enough = nA >= 20 && B.length >= 20;
-  const row = (g, a = A) => gap([...a.map(h => [h, g(h, 0), 1, 0, 0]), ...B.map(h => [by(h), 0, 0, g(h, 1), 1])]), half = nA >> 1, rare = [0, w, w, d, d, 0];
+  const row = (g, a = A) => gap([...a.map(h => [own(h), g(h, 0), 1, 0, 0]), ...B.map(h => [by(h), 0, 0, g(h, 1), 1])]), half = nA >> 1, rare = [0, w, w, d, d, 0];
   const names = ['牌の運', '和了の多さ', '和了の大きさ', '放銃の多さ', '放銃の大きさ', 'ほかの人の和了'];
   const list = f.map((y, i) => { const o = row(g[i]), q = rare[i], few = !enough || !o.se || q && Math.min(q[0].n, q[1].n) < 10; const e = few || !q ? o : { ...o, ...wider(o, Math.min(q[0].n, q[1].n)) }; return { name: names[i], ...o, ...(few ? { lo: null, hi: null } : { lo: e.lo, hi: e.hi }), p: few || !i ? null : e.pv, early: nA >= 40 ? row(y, A.slice(0, half)).diff : null, late: nA >= 40 ? row(y, A.slice(half)).diff : null }; });
   const n = nA + Math.min(nA, B.length); rate(list.slice(1), n, times); list[0].level = 'luck';
@@ -231,6 +231,29 @@ export function choices(rules, A, B, times = 1, by = h => h) {
   const list = KINDS.map(([name, text], q) => { const has = l => l.reduce((t, x) => t + (x.c >> q & 1), 0), o = row(q), x = { name, text, times: [has(P), has(Q)], ...o }; if (Math.min(...x.times) < 5) x.p = null; x.cases = o.diff < 0 ? worst(P, q) : worst(Q, q); return x; }).filter(x => x.times[0] + x.times[1] && x.diff != null), n = a.length + Math.min(a.length, b.length);
   return { n: a.length, m: b.length, total: rate([{ name: '判断の合計', ...row(K) }], n, times)[0], list: rate(list, n, times) };
 }
+/**
+ * People against kdens, seen from several sides. walls: the same walls and seat played by the person and by kdens. share: how many people in general are
+ * stronger than kdens, from how far people differ and where their middle is. ahead: how often a person ends with more points than one kdens at the table,
+ * as it happened, and as the estimate of strength foretells for n hands.
+ */
+export function versusAI(hs, S) {
+  const U = unit(hs), an = hs.filter(h => h.an), y = h => h.result.scores[h.seat], s = h => h.an.s ?? h.an.shadow.result.scores[h.seat], per = (l, f) => gap(l.map(h => [U.of(h), f(h), 1]));
+  const walls = an.length ? { n: an.length, me: mean(an.map(y)), ai: mean(an.map(s)), ...pickOf(per(an, h => y(h) - s(h))), up: an.filter(h => y(h) > s(h)).length, same: an.filter(h => y(h) === s(h)).length } : null;
+  // the three kdens at the table as the other side; the same person's hands stay together on both sides
+  const other = hs.flatMap(h => [1, 2, 3].map(j => ({ result: h.result, seat: (h.seat + j) % 4, of: h }))), key = h => U.of(h.of ?? h), split = hs.length ? parts(hs, other, 1, key, key) : null; if (split && an.length === hs.length) split.reviewed = split.n + split.m;
+  const M = matches(hs).filter(m => m.done), ahead = [1, 4, 16].map(len => { const l = M.filter(m => m.len === len); return { len, n: l.length, ...pickOf(gap(l.flatMap(m => [1, 2, 3].map(j => [U.many ? U.of(m.hands[0]) : m, m.total[0] > m.total[j] ? 1 : m.total[0] === m.total[j] ? 0.5 : 0, 1])))) }; }).filter(x => x.n);
+  const sk = S.sk; let share = null, people = null;
+  if (sk) {
+    people = sk.list.map(x => ({ id: x.id, n: x.n, raw: x.raw, est: x.est, lo: x.est - 1.96 * x.sd, hi: x.est + 1.96 * x.sd, p: PHI(x.est / x.sd) }));
+    // share q of people above kdens: below x exactly when the middle is under tau * z(x)
+    if (sk.k >= 10) { const G = sk.fit.grid.filter(x => x.p > 1e-7), z = p => { let a = -8, b = 8; for (let i = 0; i < 50; i++) { const m = (a + b) / 2; PHI(m) < p ? a = m : b = m; } return a; }, under = q => { const v = z(q); return G.reduce((t, x) => t + x.p * PHI((x.tau * v - x.mu) * Math.sqrt(x.W)), 0); }, at = v => { let a = 0, b = 1; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; under(m) < v ? a = m : b = m; } return (a + b) / 2; }; share = { est: G.reduce((t, x) => t + x.p * PHI(x.mu / Math.sqrt(x.tau ** 2 + 1 / x.W)), 0), lo: at(0.025), hi: at(0.975) }; }
+  }
+  // a hand's points are zero-sum: an edge of e is a lead of 4/3 e over each kdens
+  const h = S.head, D = other.map(o => y(o.of) - o.result.scores[o.seat]), sd = D.length > 1 ? Math.sqrt(D.reduce((t, x) => t + (x - mean1(D)) ** 2, 0) / (D.length - 1)) : 0;
+  const far = h && sd ? [1, 4, 16, 64, 160, 480, 1600].map(n => { const f = e => PHI(4 / 3 * e * Math.sqrt(n) / sd); return { n, est: f(h.mean), lo: f(h.lo), hi: f(h.hi) }; }) : null;
+  return { walls, split, ahead, share, people, far, chance: h?.se ? PHI(h.mean / h.se) : null, n: hs.length };
+}
+const pickOf = ({ diff, lo, hi, se }) => ({ diff, lo: lo ?? null, hi: hi ?? null, se }), means = new WeakMap(), mean1 = l => { if (!means.has(l)) means.set(l, mean(l)); return means.get(l); };
 /** People with enough hands by their actual points a hand, the best first. */
 export const standing = hs => people(hs).filter(p => p.l.length >= 20).map(p => ({ id: p.id, n: p.l.length, avg: mean(p.l.map(h => h.result.scores[h.seat])) })).sort((a, b) => b.avg - a.avg);
 /** Why one person is ahead of, or behind, everybody else. times: this one could have been any of the people with enough hands. */
