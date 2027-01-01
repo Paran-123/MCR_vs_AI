@@ -1,15 +1,15 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=6175bdca';
-import { AI, Risk } from './ai.js?v=6175bdca';
-import { Store } from './store.js?v=6175bdca';
-import { Calls } from './calls.js?v=6175bdca';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=6175bdca';
-import { compute, matches, describe, wilson } from './stats.js?v=6175bdca';
-import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=6175bdca';
-import { AIMS, MEANS } from './yaku.js?v=6175bdca';
-import { Collect } from './collect.js?v=6175bdca';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=6175bdca';
-import { REF } from './ref.js?v=6175bdca';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=6175bdca';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=d7d29f7c';
+import { AI, Risk } from './ai.js?v=d7d29f7c';
+import { Store } from './store.js?v=d7d29f7c';
+import { Calls } from './calls.js?v=d7d29f7c';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=d7d29f7c';
+import { compute, matches, describe, wilson } from './stats.js?v=d7d29f7c';
+import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=d7d29f7c';
+import { AIMS, MEANS } from './yaku.js?v=d7d29f7c';
+import { Collect } from './collect.js?v=d7d29f7c';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=d7d29f7c';
+import { REF } from './ref.js?v=d7d29f7c';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=d7d29f7c';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,7 +34,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = '6175bdca';   // set by tools/build_site.sh
+const VERSION = 'd7d29f7c';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -727,15 +727,10 @@ function trend(t) {
 // ---------- settings / data ----------
 const SHARED = '送るのは、牌山と全員の手順、kdensの検討結果の要約、日時、対局の長さ、席、この端末に付けた無作為の番号です。名前や連絡先は送りません。見るのは作者だけです。';
 const KEPT = '送るのをやめても、この端末の記録を消しても、送った分は作者の手元に残ります。';
-/** The notice about sharing, above the tabs, until it was answered. It never covers the table. */
+/** The first screen: nothing of a hand leaves the device before the player agrees here. It never covers the table. */
 function notice() {
-  const e = $('#notice'), on = collect.ask && view !== 'table' && view !== 'review';
-  if (on && e.hidden) {
-    e.innerHTML = collect.strict ? `<p><b>対局データを、統計の分析のために作者へ送ってもよいですか。</b>名前や連絡先は含みません。<a href="terms.html">くわしく</a></p><div class="btns"><button data-do="shareno">送らない</button><button data-do="shareyes">送る</button></div>`
-      : `<p><b>これから打つ対局のデータを、統計の分析のために作者へ送ります。</b>名前や連絡先は含まず、公開もしません。設定からいつでも止められますが、送った分は消えません。<a href="terms.html">利用規約とデータの扱い</a></p><div class="btns"><button data-do="shareno">送らない</button><button data-do="shareok">わかりました</button></div>`;
-    collect.told();
-  }
-  e.hidden = !on;
+  if (!collect.ask || view === 'table' || view === 'review' || !$('#sheet').hidden) return;
+  sheet(`<h2>はじめに</h2><p>これから打つ対局のデータを、統計の分析のために作者へ自動で送ります。名前や連絡先は含まず、公開もしません。</p><p>送るのは設定でいつでもやめられます。${collect.erases ? '送った分も消せます。' : '<b>送った分は消えません。</b>'}</p><p><a href="terms.html">利用規約とデータの扱い</a></p><div class="btns agree"><button class="${collect.strict ? '' : 'pri'}" data-do="shareyes">同意して始める</button><button data-do="shareno">送らずに遊ぶ</button></div>`);
 }
 function data() {
   const o = (k, n) => `<label class="opt"><span>${n}</span><input type="checkbox" id="cfg-${k}" data-cfg="${k}" ${cfg[k] ? 'checked' : ''}></label>`;
@@ -811,11 +806,10 @@ const DO = {
   update() { update(true); },
   resetcfg() { sheet('<h2>設定を初期状態に戻しますか</h2><p>牌譜と成績は消えません。</p><div class="btns"><button class="pri" data-do="resetcfgyes">設定を戻す</button><button data-do="close">やめる</button></div>'); },
   resetcfgyes() { for (const k in cfg) delete cfg[k]; Object.assign(cfg, DEFAULTS); ls.set('cfg', null); makeSheet(cfg.numbers); go('data'); toast('設定を戻しました'); },
-  shareok() { collect.answer(true); notice(); },
-  shareyes() { collect.answer(true); collect.visit(); notice(); toast('ありがとうございます'); if (view === 'data') data(); },
+  shareyes() { closeSheet(); collect.answer(true); collect.visit(); toast('ありがとうございます'); if (view === 'data') data(); },
   shareall() { collect.answer(true, true).then(() => { if (view === 'data') data(); }); toast('ありがとうございます'); if (view === 'data') data(); },
-  async shareno() { if (Object.keys(collect.s.sent).length) return DO.shareoff(); collect.answer(false); notice(); toast('対局データは送りません'); if (view === 'data') data(); },
-  async shareoff() { const all = collect.erases; try { await collect.stop(); toast(all ? '送信をやめ、送った分を消しました' : '送信をやめました'); } catch { toast('送信はやめました。送った分はまだ消せていません。通信できるときにもう一度押してください'); } notice(); if (view === 'data') data(); },
+  async shareno() { if (Object.keys(collect.s.sent).length) return DO.shareoff(); closeSheet(); collect.answer(false); toast('対局データは送りません'); if (view === 'data') data(); },
+  async shareoff() { const all = collect.erases; try { await collect.stop(); toast(all ? '送信をやめ、送った分を消しました' : '送信をやめました'); } catch { toast('送信はやめました。送った分はまだ消せていません。通信できるときにもう一度押してください'); } closeSheet(); if (view === 'data') data(); },
   help: fanTable, close: closeSheet,
   back() { const b = R.back; R = null; if (b === 'table' && T) { go('table'); resultSheet(); } else go(b === 'stats' ? b : 'records'); },
   reopen() { R.open = !R.open; drawReview(); },

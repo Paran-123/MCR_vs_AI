@@ -1,8 +1,8 @@
-// Sends finished hands and a visit count to the site owner's private store. Only on the public site; hands only from the moment the notice was shown, and not once the player says no.
+// Sends finished hands and a visit count to the site owner's private store. Only on the public site; hands only after the player agreed on the first screen, and from then on by themselves.
 // The store takes data in and gives nothing back (tools/collect.sql): what was sent can be read by the owner alone.
 export const STORE = { url: 'https://dwdqihignpqjmzmmmgxn.supabase.co', key: 'sb_publishable_Y5J2j__NjofQlpGMW50Okg_6abNG85e', host: 'paran-123.github.io' };   // the publishable key may be public: it can only add
-import { lean } from './situ.js?v=6175bdca';
-const KEY = 'share', BATCH = 20, TERMS = 2;   // TERMS goes up when the notice has to be shown again
+import { lean } from './situ.js?v=d7d29f7c';
+const KEY = 'share', BATCH = 20, TERMS = 3;   // TERMS goes up when players have to be asked again
 /** Where the law asks for a yes before an id is kept on the device (EU, UK and neighbours), by time zone: nothing is sent there without one. */
 export const strict = (zone = Intl.DateTimeFormat().resolvedOptions().timeZone) => /^(Europe\/|Atlantic\/(Azores|Canary|Faroe|Faeroe|Madeira|Reykjavik)|Asia\/(Nicosia|Famagusta)|Arctic\/|Africa\/Ceuta|GB|Eire|CET|EET|WET|MET)/.test(zone || '');
 const rnd = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
@@ -21,19 +21,17 @@ export class Collect {
     this.call = call ?? ((name, body) => fetch(`${store.url}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: store.key, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout?.(20000), referrerPolicy: 'no-referrer', credentials: 'omit', keepalive: (body.hands?.length ?? 0) < 3 }).then(r => { if (!r.ok) throw Object.assign(new Error('store ' + r.status), { status: r.status }); }));
   }
   save() { this.ls.set(KEY, this.s); }
-  /** true while the notice has to be on the screen. */
+  /** true until the player answered. */
   get ask() { return this.on && this.s.ok !== false && this.s.read !== TERMS; }
   /** Whether stopping also deletes what was sent: where the law gives that right, or where it was promised. */
   get erases() { return this.strict || !!this.s.may; }
-  /** The notice is on the screen: hands from now on may go, unless the place asks for a yes first. */
-  told(now = Date.now()) { if (this.on && !this.strict && this.s.ok == null) { Object.assign(this.s, { ok: true, from: now }); this.s.id ??= rnd(); this.save(); } }
-  /** ok: may send; all: also the hands from before the notice. */
+  /** ok: may send; all: also the hands from before the answer. */
   answer(ok, all = false, now = Date.now()) {
     if (ok && !this.s.ok) this.s.from = now;
     if (ok && all) this.s.from = 0;
     this.s.ok = ok; this.s.read = TERMS; if (ok) this.s.id ??= rnd(); this.save(); return this.flush();
   }
-  /** Hands on this device from before the notice, which stay here unless the player sends them. */
+  /** Hands on this device from before the answer, which stay here unless the player sends them. */
   get older() { return this.s.ok && this.s.from ? this.list().filter(r => r.at < this.s.from).length : 0; }
   /** One count per device and day, without any id: only whether the device was here before. */
   async visit(now = new Date()) {
@@ -47,7 +45,7 @@ export class Collect {
   /** Sends what has not been sent yet; whatever fails waits for the next hand or visit. */
   flush() { return this.flushing ??= this.run().finally(() => { this.flushing = null; }); }
   async run() {
-    while (this.on && this.s.ok) {
+    while (this.on && this.s.ok && !this.ask) {
       const todo = this.list().filter(r => r.at >= this.s.from && (this.s.sent[r.id] ?? 0) < stage(r)).slice(0, BATCH);
       if (!todo.length) return;
       const now = todo.map(r => [r.id, stage(r)]);

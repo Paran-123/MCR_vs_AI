@@ -1,5 +1,5 @@
 // Who would take a discard: chances of 吃 / 碰 / 槓 for each other seat, from what the player can see. Made by tools/train_calls.py.
-import { unseen } from './analysis.js?v=6175bdca';
+import { unseen } from './analysis.js?v=d7d29f7c';
 
 /** What the table tells beyond tiles and melds: tiles a seat let go since its hand last changed, and how it has been discarding. */
 function habits(h, me) {
