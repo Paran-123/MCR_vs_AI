@@ -23,7 +23,9 @@ export function sorted(rows, f) {
 }
 /** Findings, the certain ones first. */
 export const top2 = l => [...l.filter(x => x.level === 'sure'), ...l.filter(x => x.level === 'hint')];
-export const val = (x, y) => y == null ? '–' : x.kind === 'r' ? pc(y) : y.toFixed(x.d);
-export const styleRow = (x, than) => ({ name: x.name, sub: x.luck ? '運なので判定しません' : x.good ? x.good > 0 ? '高いほど良い' : '低いほど良い' : '', level: x.luck ? 'few' : x.level, est: x.diff == null || !x.ai ? null : x.diff / x.ai * 100, lo: x.se && x.ai && x.p != null ? x.lo / x.ai * 100 : null, hi: x.se && x.ai && x.p != null ? x.hi / x.ai * 100 : null, text: `${val(x, x.me)}<small>${than} ${val(x, x.ai)}</small>` });
+export const val = (x, y) => y == null ? '–' : x.unit ? sg(y) + x.unit : x.kind === 'r' ? pc(y) : y.toFixed(x.d);
+export const styleRow = (x, than) => ({ name: x.name, sub: x.luck ? '運なので判定しません' : x.good ? x.good > 0 ? '高い方が良い' : '低い方が良い' : '', level: x.luck ? 'few' : x.level, est: x.diff == null || !x.ai ? null : x.diff / x.ai * 100, lo: x.se && x.ai && x.p != null ? x.lo / x.ai * 100 : null, hi: x.se && x.ai && x.p != null ? x.hi / x.ai * 100 : null, text: `${val(x, x.me)}<small>${than} ${val(x, x.ai)}</small>` });
+/** Ways of playing beside somebody else's: in per cent of theirs, except points, which stay points. */
+export const styleRows = (l, than) => sorted(l.filter(x => !x.unit).map(x => styleRow(x, than)), q => forest(q, 0, '%')) + (l.some(x => x.unit && x.diff != null) ? '<h3>点数</h3>' + forest(l.filter(x => x.unit).map(x => ({ name: x.name, level: x.level, est: x.diff, lo: x.lo, hi: x.hi, text: `${val(x, x.me)}<small>${than} ${val(x, x.ai)}</small>` })), 1, '点') : '');
 /** Needed hands, rounded to what such an estimate is worth. */
 export const round = n => { const p = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return Math.ceil(n / p) * p; };

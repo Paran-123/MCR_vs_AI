@@ -1,6 +1,6 @@
 // Pure statistics over saved hands. A hand record's scores are indexed by seat wind; rec.seat is the player.
-import { summary } from './analysis.js?v=8b94e6cd';
-import { replay } from './engine.js?v=8b94e6cd';
+import { summary } from './analysis.js?v=663ea2b3';
+import { replay } from './engine.js?v=663ea2b3';
 
 export function describe(xs) {
   const n = xs.length;
@@ -44,10 +44,12 @@ export const steady = (p, n) => p == null || !n ? null : Math.min(1, Math.sqrt(1
 export const wide = n => Math.sqrt((n + KEEP) / n * (2 * Math.log(20) + Math.log(1 + n / KEEP)));
 const holm = (list, key, out) => { let top = 0; const t = list.filter(x => x[key] != null).sort((a, b) => a[key] - b[key]); t.forEach((x, i) => { x[out] = top = Math.max(top, Math.min(1, x[key] * (t.length - i))); }); };
 /** With many comparisons some look special by chance, so p is corrected for all in the list (Holm). n: the hands behind it. near: a difference
- *  too small to matter. level: 'sure' (holds however often one looks), 'hint', 'same' (the whole range is smaller than near), 'open', or 'few'. */
-export function judge(list, n) {
+ *  too small to matter. times: how many such lists one could have looked at
+ *  (any two people out of many). level: 'sure' (holds however often one looks), 'hint', 'same' (the whole range is smaller than near), 'open', or 'few'. */
+export function judge(list, n, times = 1) {
   for (const x of list) x.look = steady(x.p, n);
   holm(list, 'p', 'adj'); holm(list, 'look', 'firm');
+  if (times > 1) for (const x of list) if (x.p != null) { x.adj = Math.min(1, x.adj * times); x.firm = Math.min(1, x.firm * times); }
   for (const x of list) x.level = x.p == null ? 'few' : x.firm < 0.05 ? 'sure' : x.near && x.lo > -x.near && x.hi < x.near ? 'same' : x.p < 0.05 ? 'hint' : 'open';
   return list;
 }

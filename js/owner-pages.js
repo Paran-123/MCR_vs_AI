@@ -1,10 +1,10 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=8b94e6cd';
-import { spots } from './situ.js?v=8b94e6cd';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=8b94e6cd';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, round } from './view.js?v=8b94e6cd';
-import { week, back, habit, need, people, KEEP, DEEP } from './report.js?v=8b94e6cd';
+import { decode, replay } from './engine.js?v=663ea2b3';
+import { spots } from './situ.js?v=663ea2b3';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=663ea2b3';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round } from './view.js?v=663ea2b3';
+import { week, back, habit, need, people, duel, KEEP, DEEP } from './report.js?v=663ea2b3';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -13,7 +13,7 @@ const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T',
 const go = (to, text, cls = '') => `<a href="#${to}" class="${cls}">${text}</a>`;
 const tie = (V, page) => V.who ? V.who + (page === 'top' ? '' : '-' + page) : page === 'top' ? '' : page;   // a page of the same person, or of everybody
 const sec = (title, lead, body = '', more = '', word = '数字の表') => `<section><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}${body}${more ? `<details><summary>${word}</summary>${more}</details>` : ''}</section>`;
-const grid = (head, rows) => `<div class="scroll" tabindex="0"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const grid = (head, rows, cls = '') => `<div class="scroll" tabindex="0"><table class="${cls}"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const small = t => `<p class="small soft">${t}</p>`, tile = (k, v, s = '') => `<div><dt>${k}</dt><dd>${v}<small>${s}</small></dd></div>`, tiles = l => `<dl class="tiles">${l.join('')}</dl>`;
 const WAIT = '<p class="soft" id="wait" role="status">分析中…</p>', NONE = '<p class="soft">この期間の対局データは、まだありません。</p>';
 const BAND = '点は推定値、帯は95%の範囲(本当の値がありそうな幅)です。';
@@ -77,11 +77,14 @@ const casesOf = (V, l) => l.length ? `<div class="links small">実例: ${l.slice
 const costText = C => C.total.lo > 0 ? `kdensと違う判断で、<b>1局あたり期待点を${C.total.me.toFixed(1)}点</b>損しています(アプリの推定、95%の範囲 ${C.total.lo.toFixed(1)}〜${C.total.hi.toFixed(1)}点)。` : `kdensと違う判断で損をしているとは、まだ言えません(1局あたり${sg(-C.total.me)}点、95%の範囲 ${sg(-C.total.hi)}〜${sg(-C.total.lo)}点)。`;
 /** The findings of each page in a few words, each with a link to it. */
 function findings(V) {
-  const it = (page, name, body) => `<li><h3>${go(tie(V, page), name + ' ›')}</h3>${body}</li>`, list = (l, none) => l.length ? `<ul>${l.slice(0, 4).map(x => `<li>${x}</li>`).join('')}</ul>` : `<p>${none}</p>`, { strength: S, style: st, fans: f, weak: w } = V;
-  return `<ul class="says">${V.who ? '' : it('visits', '訪問', `<p>${weekText(V)}</p>`)}${it('power', '強さ', S ? `<p>${power(V)}</p>` : WAIT)}
-    ${it('style', '打ち方', st ? list(top2(st.list).map(x => says(x)), 'kdensとの違いは、まだ見つかっていません。') : WAIT)}
-    ${it('fans', '役', f ? list(top2(f.list).map(x => `<b>${x.name}</b>の和了がkdensより${x.me > x.ai ? '多い' : '少ない'}(${pc(x.me)}、kdensは${pc(x.ai)})${badge(x.level)}`), 'kdensとの違いは、まだ見つかっていません。') : WAIT)}
-    ${it('weak', '苦手と癖', w ? w.n ? (w.cost.total.me != null ? `<p>${costText(w.cost)}</p>` : '') + list([...top2(w.habits).map(x => `<b>${x.name}</b>(${x.n}回、逆は${x.other}回)${badge(x.level)}`), ...top2(w.spots).filter(x => x.diff < 0).map(x => `<b>${x.name}</b>が苦手${badge(x.level)}`)], 'はっきりした癖や苦手は、まだありません。') : '<p>検討済みの対局がまだありません。</p>' : WAIT)}</ul>`;
+  // a page with nothing to tell yet takes one line with the others like it, instead of a box of its own
+  const calm = [], it = (page, name, body) => { if (body.startsWith('<p>!')) { calm.push(go(tie(V, page), name)); return ''; } return `<li><h3>${go(tie(V, page), name + ' ›')}</h3>${body}</li>`; }, list = (l, none) => l.length ? `<ul>${l.slice(0, 4).map(x => `<li>${x}</li>`).join('')}</ul>` : `<p>${none}</p>`, { strength: S, style: st, fans: f, weak: w } = V;
+  const out = `${V.who ? '' : it('visits', '訪問', `<p>${weekText(V)}</p>`)}${it('power', '強さ', S ? `<p>${power(V)}</p>` : WAIT)}
+    ${it('style', '打ち方', st ? list(top2(st.list).map(x => says(x)), '!') : WAIT)}
+    ${it('fans', '役', f ? list(top2(f.list).map(x => `<b>${x.name}</b>の和了がkdensより${x.me > x.ai ? '多い' : '少ない'}(${pc(x.me)}、kdensは${pc(x.ai)})${badge(x.level)}`), '!') : WAIT)}
+    ${V.who ? '' : it('differ', '人による違い', V.vary ? list(top2(V.vary.list).map(x => `<b>${x.name}</b>は人によって違う${badge(x.level)}`), '!') : WAIT)}
+    ${it('weak', '苦手と癖', w ? w.n ? (w.cost.total.me != null ? `<p>${costText(w.cost)}</p>` : '') + list([...top2(w.habits).map(x => `<b>${x.name}</b>(${x.n}回、逆は${x.other}回)${badge(x.level)}`), ...top2(w.spots).filter(x => x.diff < 0).map(x => `<b>${x.name}</b>が苦手${badge(x.level)}`)], 'はっきりした癖や苦手は、まだありません。') : '<p>検討済みの対局がまだありません。</p>' : WAIT)}`;
+  return `<ul class="says">${out}</ul>${calm.length ? `<p class="small soft">はっきりした違いがまだ無い項目: ${calm.join('、')}</p>` : ''}`;
 }
 function trust(V) {
   const S = V.strength, U = S.U, n = S.n, g = [[n >= 300, '300局以上', `${num(n)}局`], [U.k >= 30, '30人以上', `${U.k}人`], [U.eff >= 15, '特定の人に偏らない', `実質${U.eff.toFixed(1)}人分`], [n > 0 && S.reviewed / n >= 0.6, '6割以上が検討済み', n ? pc(S.reviewed / n, 0) : '–']];
@@ -122,7 +125,7 @@ export const pages = {
   style(V) {
     const S = V.style; if (!S) return WAIT; if (!V.hs.length) return NONE; const t = top2(S.list), W = V.who || 'プレイヤー', P = (id, label, a) => { const x = Array.from({ length: 20 }, (_, i) => i + 1); return legend(W, 'kdens') + fig(id, label, e => lines(e, { x, me: [...a[0]].slice(1), ai: [...a[1]].slice(1), unit: '%', marks: [1, 5, 10, 15, 20], start: 9, say: i => `${i + 1}巡目まで: ${W} ${a[0][i + 1].toFixed(1)}%、kdens ${a[1][i + 1].toFixed(1)}%` })); };
     return few(S.U, V.who) + sec('kdensとの違い', t.length ? '' : 'kdensとの違いは、まだ見つかっていません。', (t.length ? `<ul>${t.map(x => `<li>${says(x)}</li>`).join('')}</ul>` : '') + sorted(S.list.map(x => styleRow(x, 'kdens')), l => forest(l, 0, '%')) + small(`グラフは、kdensより何%多いか・少ないかです。${BAND}`), styleTable(S.list, W, 'kdens') + small(`同じ卓のkdens 3人と比べています。誤差は${S.U.many ? '人ごと' : '局ごと'}にまとめています。`))
-      + (V.who ? sec('ほかのプレイヤーとの違い', '', V.versus ? V.rest.length ? sorted(V.versus.map(x => styleRow(x, 'ほか')), l => forest(l, 0, '%')) : small('ほかの人のデータがまだありません。') : WAIT, V.versus ? styleTable(V.versus.map(x => ({ ...x, need: null })), W, 'ほかの人') : '') : '')
+      + (V.who ? sec('ほかのプレイヤーとの違い', '', V.versus ? V.rest.length ? styleRows(V.versus, 'ほか') : small('ほかの人のデータがまだありません。') : WAIT, V.versus ? styleTable(V.versus.map(x => ({ ...x, need: null })), W, 'ほかの人') : '') : '')
       + sec('聴牌までの速さ', 'その巡目までに聴牌した局の割合です。', P('fr', '聴牌までの速さ', S.ready)) + sec('和了までの速さ', 'その巡目までに和了した局の割合です。', P('fw', '和了までの速さ', S.win));
   },
   fans(V) {
@@ -143,10 +146,35 @@ export const pages = {
       + (V.who ? '' : sec('打つほどkdensに近づいているか', L.diff == null ? '15局以上検討した人が8人になると判定できます。' : `局数が2倍になるごとに、一致率は${sg(L.diff * 100, 2)}ポイント変わっています(95%の範囲 ${sg(L.lo * 100, 2)}〜${sg(L.hi * 100, 2)})。${L.level === 'sure' || L.level === 'hint' ? `<b>${L.diff > 0 ? '近づいている' : '離れている'}ようです。</b>${badge(L.level)}` : '変化があるとは、まだ言えません。'}`));
   },
   people(V) {
-    const T = V.table, sk = V.strength?.sk; if (!T) return WAIT; if (!T.length) return NONE; const nm = id => V.names.get(id), rt = w => `${pc(w.r)}<small>${pc(w.lo, 0)}〜${pc(w.hi, 0)}</small>`;
-    return sec('1人ずつの成績', '名前を押すと、その人専用のページに移ります。', grid(['人', '局数', '1局平均', '実力の推定', '和了率', '放銃率', '和了の番数', '鳴いた局', 'kdensとの一致率', '日数', '最初の日', '最後の日'], T.slice(0, 200).map(p => [go(nm(p.id), nm(p.id)), p.n, sg(p.avg), p.est == null ? '–' : `${sg(p.est)}<small>${sg(p.est - 1.96 * p.sd)}〜${sg(p.est + 1.96 * p.sd)}</small>`, rt(p.win), rt(p.lose), p.fan == null ? '–' : p.fan.toFixed(1), rt(p.open), pc(p.agree), p.days, p.first, p.last])) + small('P1、P2…は、最初に打った順の仮の名前です。だれなのかは分かりません。小さい字は95%の範囲です。') + '<button data-csv="1">対局の一覧をCSVで保存</button>')
-      + (sk ? sec('実力の比較', `人による実力の差(標準偏差)は、1局あたり約<b>${sk.tau.toFixed(1)}点</b>と推定されます(95%の範囲 ${sk.lo.toFixed(1)}〜${sk.hi.toFixed(1)}点)。`, forest(sk.list.slice(0, 30).map(p => ({ name: nm(p.id), to: nm(p.id), sub: p.n + '局', est: p.est, lo: p.est - 1.96 * p.sd, hi: p.est + 1.96 * p.sd })), 1, '点') + small('5局以上打った人、上位30人まで。局数が少ない人ほど全体の平均に寄せてあります。帯が重なる人どうしの順位は、まだ決まっていません。'), grid(['人', '局数', 'そのままの平均', '実力の推定', '95%の範囲', 'kdensより強い確率'], sk.list.map(p => [go(nm(p.id), nm(p.id)), p.n, sg(p.raw), sg(p.est), `${sg(p.est - 1.96 * p.sd)}〜${sg(p.est + 1.96 * p.sd)}`, pc(phi(p.est / p.sd), 0)])) + small(`1局ごとの運による散らばりは約${sk.sd.toFixed(0)}点あり、実力の差よりずっと大きいので、少ない局数の成績はほとんど運です。`)) : '')
+    const T = V.table; if (!T) return WAIT; if (!T.length) return NONE; const nm = id => V.names.get(id), rt = w => `${pc(w.r)}<small>${pc(w.lo, 0)}〜${pc(w.hi, 0)}</small>`;
+    return sec('1人ずつの成績', '名前を押すとその人のページへ、見出しを押すと並べ替えます。', grid(['人', '局数', '1局平均', '実力の推定', '和了率', '放銃率', '和了の番数', '鳴いた局', 'kdensとの一致率', '日数', '最初の日', '最後の日'], T.slice(0, 200).map(p => [go(nm(p.id), nm(p.id)), p.n, sg(p.avg), p.est == null ? '–' : `${sg(p.est)}<small>${sg(p.est - 1.96 * p.sd)}〜${sg(p.est + 1.96 * p.sd)}</small>`, rt(p.win), rt(p.lose), p.fan == null ? '–' : p.fan.toFixed(1), rt(p.open), pc(p.agree), p.days, p.first, p.last]), 'sort') + small('P1、P2…は、最初に打った順の仮の名前です。だれなのかは分かりません。小さい字は95%の範囲です。') + '<button data-csv="1">対局の一覧をCSVで保存</button>')
       + sec('最近の対局', '日時を押すと、その局のくわしいページに移ります。', handRows(V, [...V.hs].reverse().slice(0, 50)));
+  },
+  rank(V) {
+    const sk = V.strength?.sk, K = V.ranks; if (!V.strength || sk && !K) return WAIT; if (!sk) return '<p class="soft">5局以上打った人が2人になると表示されます。</p>'; const nm = id => V.names.get(id), L = sk.list, ix = new Map(sk.fit.ids.map((id, i) => [id, i])), best = [...K].sort((a, b) => b[1].first - a[1].first)[0], far = Math.max(...[...K.values()].map(x => x.hi - x.lo)), ten = L.slice(0, 10), c = L.length, sure = []; for (let i = 0; i < Math.min(c, 60); i++) for (let j = i + 1; j < Math.min(c, 60); j++) { const q = duel(sk, ix.get(L[i].id), ix.get(L[j].id)).chance; if (q >= 0.99 || q <= 0.01) sure.push([i, j]); }
+    return sec('強さの順位', `1位の可能性が一番高いのは<b>${nm(best[0])}</b>です(確率${pc(best[1].first, 0)})。${best[1].first < 0.5 ? '半分に届かないので、1位はまだ決まっていません。' : ''}`, forest(L.slice(0, 30).map(p => { const r = K.get(p.id); return { name: nm(p.id), to: nm(p.id), sub: `${p.n}局、${r.lo === r.hi ? r.lo : `${r.lo}〜${r.hi}`}位`, est: p.est, lo: p.est - 1.96 * p.sd, hi: p.est + 1.96 * p.sd }; }), 1, '点') + small(`1局あたりの実力の推定で、0がkdensと互角です。名前の下は、95%の確かさで言える順位の幅です。${far > c / 2 ? '幅が広いうちは、並び順を信用しないでください。' : ''}${c > 30 ? '上位30人までのグラフです。' : ''}`),
+        grid(['人', '局数', '実力の推定', '順位の幅', '平均順位', '1位の確率', 'kdensより強い確率'], L.slice(0, 200).map(p => { const r = K.get(p.id); return [go(nm(p.id), nm(p.id)), p.n, sg(p.est), `${r.lo}〜${r.hi}位`, r.avg.toFixed(1), pc(r.first, 0), pc(phi(p.est / p.sd), 0)]; }), 'sort') + small('実力と順位の幅は、いまの成績と矛盾しない「ありえる実力」を何千通りも作り、そのたびに順位を付けて数えたものです。'))
+      + sec('実力の散らばり', `人による実力の差(標準偏差)は、1局あたり約<b>${sk.tau.toFixed(1)}点</b>と推定されます(95%の範囲 ${sk.lo.toFixed(1)}〜${sk.hi.toFixed(1)}点)。`, small(`1局ごとの運による散らばりは約${sk.sd.toFixed(0)}点あり、実力の差よりずっと大きいので、少ない局数の成績はほとんど運です。`))
+      + sec('どちらが強いかの確率', '左の人が上の人より強い確率(%)です。数字を押すと、2人のくわしい比較に移ります。', `<div class="scroll" tabindex="0"><table class="heat odd"><thead><tr><th></th>${ten.map(p => `<th>${nm(p.id)}</th>`).join('')}</tr></thead><tbody>${ten.map(p => `<tr><th>${nm(p.id)}</th>${ten.map(q => { if (p === q) return '<td>–</td>'; const x = duel(sk, ix.get(p.id), ix.get(q.id)).chance; return `<td class="${x >= 0.95 ? 'w2' : x >= 0.8 ? 'w1' : x <= 0.05 ? 'l2' : x <= 0.2 ? 'l1' : 'h0'}"><a href="#duel-${nm(p.id)}-${nm(q.id)}">${x > 0.995 ? '99+' : x < 0.005 ? '0+' : Math.round(x * 100)}</a></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>` + small(`青は左の人が強そう、茶色は上の人が強そうな組で、濃い色は95%以上です。${c > 10 ? '推定の上位10人だけです。' : ''}99%以上の確かさで差があると言える組は${sure.length}組あります。`));
+  },
+  differ(V) {
+    const X = V.vary; if (!X) return WAIT; if (!X.list.length) return '<p class="soft">10局以上打った人が3人、合わせて60局になると分析できます。</p>'; const t = top2(X.list), nm = id => V.names.get(id), u = (x, y) => x.kind === 'r' ? pc(y) : x.unit ? sg(y) + x.unit : y.toFixed(x.d), w = x => x.kind === 'r' ? (x.spread * 100).toFixed(1) + 'ポイント' : x.spread.toFixed(Math.max(1, x.d)) + (x.unit ?? '');
+    const one = x => `<details class="cut"><summary><span>${x.name}${badge(x.level)}<small>平均 ${u(x, x.avg)}、${x.spread > 0 ? '人による差 ±' + w(x) : '人による差は見えない'}</small></span></summary>${forest([...x.list].sort((a, b) => b.raw - a.raw).slice(0, 30).map(p => { const k = x.kind === 'r' ? 100 : 1; return { name: nm(p.id), to: nm(p.id) + '-style', est: (p.raw - x.avg) * k, lo: (p.lo - x.avg) * k, hi: (p.hi - x.avg) * k, text: `${u(x, p.raw)}<small>推定 ${u(x, p.est)}</small>` }; }), x.d, x.kind === 'r' ? 'pt' : x.unit ?? '')}</details>`;
+    const rest = X.list.filter(x => !t.includes(x));
+    return sec('人によって違う所', t.length ? t.some(x => x.level === 'sure') ? '偶然では説明できない差が、人によってある項目です。' : 'いま見る限り、人によって差がありそうな項目です。' : `${X.k}人の差は、どの項目もまだ偶然で説明できる範囲です。`, t.map(one).join('')) + sec('まだ差が見えない項目', '', rest.map(one).join('') + small('押すと1人ずつの値が出ます。0の線が全員の平均、帯は95%の範囲です。「推定」は、少ない局数の分だけ平均に寄せた値で、その人の本当の値としてはこちらが当たりやすいです。「人による差」は、偶然のばらつきを取り除いた標準偏差です。'),
+      grid(['項目', '平均', '人による差', 'p値', '補正後のp値'], X.list.map(x => [x.name, u(x, x.avg), x.spread > 0 ? w(x) : '0', pv(x.p), pv(x.adj)])) + small(`10局以上打った${X.k}人、${num(X.n)}局。全員の対局をまぜて配り直すことを何百〜何万回もくり返し、いまほど人の差が開く割合をp値にしています。`));
+  },
+  duel(V) {
+    if (!V.hs) return WAIT; const l = people(V.hs), nm = id => V.names.get(id); if (l.length < 2) return '<p class="soft">2人以上のデータが集まると比べられます。</p>';
+    const { a, b } = V, pick = (id, v, t) => `<label><span class="small soft">${t}</span><select id="${id}">${l.slice().sort((p, q) => +nm(p.id).slice(1) - +nm(q.id).slice(1)).map(p => `<option value="${nm(p.id)}" ${p.id === v ? 'selected' : ''}>${nm(p.id)}(${p.l.length}局)</option>`).join('')}</select></label>`, head = `<div class="picks">${pick('pa', a, '左の人')}<button id="swap" aria-label="左右を入れ替える">⇄</button>${pick('pb', b, '右の人')}</div>`;
+    if (a === b) return head + '<p class="soft">違う2人を選んでください。</p>'; const X = V.duels?.get(a + b); if (!X) return head + WAIT; const A = nm(a), B = nm(b), D = X.duel, sk = V.strength.sk, of = id => sk?.list.find(x => x.id === id), row = (n, p) => ({ name: n, to: n, sub: p.n + '局', est: p.est, lo: p.est - 1.96 * p.sd, hi: p.est + 1.96 * p.sd });
+    const c = D?.chance, top = c >= 0.5 ? A : B, q = Math.max(c, 1 - c), more = q > 0.999 ? '99.9%以上' : pc(q, 0), F = X.fans, big = F.list.filter(x => x.pt >= 6), t = top2(X.ways), fr = x => ({ name: x.name, sub: x.pt + '番', a: x.me ?? 0, b: x.ai ?? 0, ta: pc(x.me, 0), tb: pc(x.ai, 0), level: x.level }), sp = k => X.spots.filter(x => x.kind === k && x.p != null).map(x => ({ name: x.name, level: x.level, est: x.diff * 100, lo: x.lo * 100, hi: x.hi * 100, text: `${pc(x.sa, 0)}<small>${B} ${pc(x.sb, 0)}</small>` }));
+    return head + sec('強さ', !D ? 'どちらかが5局未満なので、まだ比べられません。' : q >= 0.99 ? `<b>${top}の方が強い</b>と言えます(確率${more})。` : q >= 0.9 ? `<b>${top}の方が強そう</b>です(確率${more})。まだ確定とは言えません。` : `<b>どちらが強いかは、まだ分かりません。</b>${top}の方が強い確率は${more}です。`, D ? `<svg class="split" role="img" aria-label="${A}の方が強い確率 ${pc(c, 0)}"><rect class="fnew" width="${(c * 100).toFixed(1)}%" height="14" rx="3"/><rect class="fback" x="${(c * 100).toFixed(1)}%" width="${((1 - c) * 100).toFixed(1)}%" height="14" rx="3"/></svg><div class="ends"><span><i class="new"></i>${A} ${pc(c, 0)}</span><span>${B} ${pc(1 - c, 0)}<i class="back"></i></span></div>` + forest([row(A, of(a)), row(B, of(b)), { name: '2人の差', sub: `右ほど${A}が強い`, est: D.diff, lo: D.lo, hi: D.hi }], 1, '点') + small('1局あたりの点です。牌の運を除き、少ない局数の分だけ全体の平均に寄せてから比べています。') : '',
+        X.each.length ? grid(['本当の差(1局あたり)', '1人あたり必要な局数'], X.each.map(([d, n]) => [d + '点', '約' + num(round(n)) + '局'])) + small('2人だけを比べて、8割の確率で差を見つけられる目安です。') : '', 'あと何局で決着するか')
+      + sec('打ち方の違い', t.length ? '' : '2人の違いは、まだ見つかっていません。', (t.length ? `<ul>${t.map(x => `<li><b>${x.name}</b>は${A}の方が${x.diff > 0 ? '高い' : '低い'}(${val(x, x.me)}、${B}は${val(x, x.ai)})${badge(x.level)}</li>`).join('')}</ul>` : '') + styleRows(X.ways, B) + small(`グラフは、${A}が${B}より何%多いか・少ないかです。右の大きい数字が${A}です。`), styleTable(X.ways, A, B))
+      + sec('和了したときの役', '', F.a && F.b ? bars(big.slice(0, 10).map(fr), A, B) + small(`${A}の全${F.a}和了と、${B}の全${F.b}和了のうち、その役が付いた割合です(6番以上、多い順に10個まで)。`) : small('どちらかにまだ和了がありません。'), grid(['役', '番', A, '回数', B, '回数', '補正後のp値'], F.list.map(x => [x.name, x.pt, pc(x.me), x.a, pc(x.ai), x.b, pv(x.adj)])))
+      + sec('局面ごとのkdensとの一致率', sp(0).length || sp(1).length ? `右ほど、${A}の方がkdensに近い局面です。` : '検討済みが2人とも20局以上になると比べられます。', (sp(0).length ? '<h3>打牌</h3>' + sorted(sp(0), l => forest(l, 1, 'pt')) : '') + (sp(1).length ? '<h3>鳴きの判断</h3>' + sorted(sp(1), l => forest(l, 1, 'pt')) : '') + (sp(0).length ? small('当たった場面の難しさの違いを差し引いて比べています。') : ''))
+      + small(`「はっきり」は、項目の数と、何度も見ることに加えて、選べる組み合わせの数(${num(X.times)}組)も考えた厳しい判定です。多くの組を見比べて、たまたま差の大きい組を選んでしまう間違いを防ぎます。`);
   },
   my_top(V) {
     const hs = V.hs; if (!hs) return WAIT; if (!hs.length) return NONE; const n = hs.length, S = V.strength, T = V.table?.[0], an = hs.filter(h => h.an), x = V.peer?.x, list = V.peer?.S.sk?.list, place = x && list ? list.indexOf(x) + 1 : null, rt = (w, t) => w ? tile(t, pc(w.r), `95%の範囲 ${pc(w.lo, 0)}〜${pc(w.hi, 0)}`) : tile(t, '…');
@@ -171,8 +199,8 @@ export const pages = {
   },
   method() {
     return sec('判定の4段階', '', grid(['表示', '意味'], [['<span class="lv sure">はっきり</span>', '差があると言えます。たくさんの項目を比べても、何度この画面を見ても、間違える確率は5%以下になるよう作っています'], ['<span class="lv hint">ありそう</span>', 'いま見る限り差がありそうです。データが増えると消えることもあります'], ['<span class="lv same">ほぼ同じ</span>', '差があっても1割より小さいと言えます'], ['まだ分からない', 'データが足りないか、偶然で説明できる範囲です。「差がない」という意味ではありません']]).replace('class="scroll"', 'class="wrap"'))
-      + sec('間違えないための工夫', '', `<ul><li><b>人ごとに数える</b>: 10人以上が偏りなく打っているときは、同じ人の対局を1つのまとまりとして誤差を出します。たくさん打つ人に結果が引っぱられるのを防ぎます。</li><li><b>比べる項目の多さ</b>: 20項目を比べれば、差がなくても1つくらいは「珍しい差」が出ます。その分を差し引いています(Holm法)。表のp値は補正後です。</li><li><b>何度も見ること</b>: データが増えるたびに見ていると、偶然の差にいつか当たります。「はっきり」には、いつ見ても確かさが保たれる判定を使っています(${KEEP}局前後で最も敏感)。</li><li><b>運を除く</b>: 同じ牌山・同じ席をkdensが打った結果を使い、牌の良し悪しの分を差し引きます。</li><li><b>少ない局数の人</b>: 成績のほとんどが運なので、全体の平均に寄せて推定します。</li></ul>`)
-      + sec('正しさの確認', '本当は差がないデータをコンピューターで作り、判定が間違える割合を確かめました。', grid(['差がないのに、47回見るうちに「差がある」と出た', '割合'], [['ふつうの判定(p値が5%未満)', '38〜46%'], ['このサイトの「はっきり」', '1〜4%']]).replace('class="scroll"', 'class="wrap"') + grid(['95%の範囲に本当の値が入った割合', ''], [['人ごとに数える(このサイト)', '94〜95%'], ['局だけで数える', '約87%']]).replace('class="scroll"', 'class="wrap"'))
+      + sec('間違えないための工夫', '', `<ul><li><b>人ごとに数える</b>: 10人以上が偏りなく打っているときは、同じ人の対局を1つのまとまりとして誤差を出します。たくさん打つ人に結果が引っぱられるのを防ぎます。</li><li><b>比べる項目の多さ</b>: 20項目を比べれば、差がなくても1つくらいは「珍しい差」が出ます。その分を差し引いています(Holm法)。表のp値は補正後です。</li><li><b>何度も見ること</b>: データが増えるたびに見ていると、偶然の差にいつか当たります。「はっきり」には、いつ見ても確かさが保たれる判定を使っています(${KEEP}局前後で最も敏感)。</li><li><b>運を除く</b>: 同じ牌山・同じ席をkdensが打った結果を使い、牌の良し悪しの分を差し引きます。</li><li><b>少ない局数の人</b>: 成績のほとんどが運なので、全体の平均に寄せて推定します。</li><li><b>人どうしの比較</b>: 順位は1つに決めず、ありえる幅で示します。2人の比較の「はっきり」は、選べる組み合わせの数も補正しています。</li></ul>`)
+      + sec('正しさの確認', '本当は差がないデータをコンピューターで作り、判定が間違える割合を確かめました。', grid(['差がないのに、47回見るうちに「差がある」と出た', '割合'], [['ふつうの判定(p値が5%未満)', '38〜46%'], ['このサイトの「はっきり」', '1〜4%']]).replace('class="scroll"', 'class="wrap"') + grid(['95%の範囲に本当の値が入った割合', ''], [['人ごとに数える(このサイト)', '94〜95%'], ['局だけで数える', '約87%'], ['2人の実力の差(人同士の比較)', '93〜99%'], ['順位の幅', '約99%']]).replace('class="scroll"', 'class="wrap"'))
       + sec('分からないこと', '', '<ul><li>同意しなかった人のことは分かりません。</li><li>P1、P2…がだれなのかは分かりません。端末を変えた人は別の人として数えます。</li><li>相手はいつもkdensなので、人間どうしの対局での強さとは違うことがあります。</li><li>「損した点」は、このアプリの推定した期待点をもとにしています。</li></ul>');
   },
 };
@@ -185,15 +213,27 @@ export const sheets = {
   nav(V) {
     const a = (to, t, on) => `<a href="#${to}" ${on ? 'aria-current="page"' : ''}>${t}</a>`;
     if (V.page === 'hand') { const h = V.all.find(x => x.id === V.id), w = h && V.names.get(h.player); return `<p class="crumb">${go('', '概要')} ›${w ? ` ${go(w, w)} › ${go(w + '-hands', '対局')} ›` : ''} この局</p>`; }
-    if (V.who) return `<p class="crumb">${go('', '概要')} › ${go('people', '人')} › ${V.who}</p><div class="tabs">${Object.entries(V.MINE).map(([k, t]) => a(tie(V, k), t, k === V.page)).join('')}</div>`;
-    return V.page === 'method' ? `<p class="crumb">${go('', '概要')} › 統計の方法</p>` : `<div class="tabs">${Object.entries(V.TABS).filter(([k]) => k !== 'method').map(([k, t]) => a(k === 'top' ? '' : k, t, k === V.page)).join('')}</div>`;
+    if (V.who) return `<p class="crumb">${go('', '概要')} › ${go('people', '人')} › <select id="who" aria-label="人を切り替える">${people(V.all).map(p => V.names.get(p.id)).sort((a, b) => a.slice(1) - b.slice(1)).map(n => `<option ${n === V.who ? 'selected' : ''}>${n}</option>`).join('')}</select> <a href="#duel-${V.who}-${rival(V)}">ほかの人と比べる</a></p><div class="tabs">${Object.entries(V.MINE).map(([k, t]) => a(tie(V, k), t, k === V.page)).join('')}</div>`;
+    return V.page === 'method' ? `<p class="crumb">${go('', '概要')} › 統計の方法</p>` : `<div class="tabs">${Object.entries(V.TABS).filter(([k]) => k !== 'method').map(([k, t]) => a(k === 'top' ? '' : k, t, k === V.page || k === 'people' && !!V.FOLK[V.page])).join('')}</div>${V.FOLK[V.page] ? `<div class="tabs subs">${Object.entries(V.FOLK).map(([k, t]) => a(k, t, k === V.page)).join('')}</div>` : ''}`;
   },
 };
+const rival = V => V.names.get(people(V.all).find(p => V.names.get(p.id) !== V.who)?.id) ?? V.who;
+const order = { at: '', col: -1, up: false };
+/** Tables one can put in order by pressing a heading; the order stays when the page brings new numbers. */
+function sorting(V) {
+  document.querySelectorAll('table.sort').forEach((T, i) => {
+    const at = V.page + i, rows = [...T.tBodies[0].rows], read = (r, c) => { const t = r.cells[c].firstChild?.textContent.trim() ?? '', m = /[−-]?[\d,.]+/.exec(t.replaceAll('/', '').replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$1$2$3')); return m ? +m[0].replace('−', '-').replaceAll(',', '') : null; };
+    const put = () => { [...T.tHead.rows[0].cells].forEach((h, c) => h.setAttribute('aria-sort', order.at === at && order.col === c ? order.up ? 'ascending' : 'descending' : 'none')); if (order.at === at) T.tBodies[0].append(...rows.map((r, k) => [r, read(r, order.col), k]).sort((a, b) => (a[1] == null) - (b[1] == null) || (order.up ? a[1] - b[1] : b[1] - a[1]) || a[2] - b[2]).map(x => x[0])); };
+    [...T.tHead.rows[0].cells].forEach((h, c) => { h.innerHTML = `<button>${h.textContent}</button>`; h.firstChild.onclick = () => { if (order.at === at && order.col === c) order.up = !order.up; else Object.assign(order, { at, col: c, up: c === 0 }); put(); }; }); put();
+  });
+}
 /** After the HTML is in place: charts, which need the real width, and the download. */
 let watch = null;
 export function wire(V) {
   const l = draws.splice(0), go = () => { for (const [id, f] of l) { const e = document.getElementById(id); if (e?.clientWidth) f(e); } }; go();
   watch?.disconnect(); let w = innerWidth; watch = new ResizeObserver(() => { if (innerWidth !== w) { w = innerWidth; go(); } }); watch.observe(document.body);
+  sorting(V); const E = id => document.getElementById(id), to = h => { location.hash = h; }; if (E('who')) E('who').onchange = e => to(e.target.value + (V.page === 'top' ? '' : '-' + V.page));
+  if (E('pa')) { const two = () => to(`duel-${E('pa').value}-${E('pb').value}`); E('pa').onchange = E('pb').onchange = two; E('swap').onclick = () => to(`duel-${E('pb').value}-${E('pa').value}`); }
   const b = document.querySelector('[data-csv]'); if (b) b.onclick = () => csv(V);
 }
 function csv(V) {

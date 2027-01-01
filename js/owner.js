@@ -1,10 +1,10 @@
 // The owner's page: signs in to the store and shows the report. What protects the data is the store itself (tools/collect.sql):
 // it gives rows to the owner's sign-in only, so this page can be public without showing anything.
-import { STORE } from './collect.js?v=8b94e6cd';
-import { Rules } from './engine.js?v=8b94e6cd';
-import { cache } from './situ.js?v=8b94e6cd';
-import { clean, people, setRules, strength, style, fans, weak, links, versus, prepare, table, places, back, habit, week, DEEP } from './report.js?v=8b94e6cd';
-import { pages, sheets, wire } from './owner-pages.js?v=8b94e6cd';
+import { STORE } from './collect.js?v=663ea2b3';
+import { Rules } from './engine.js?v=663ea2b3';
+import { cache } from './situ.js?v=663ea2b3';
+import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, prepare, table, places, back, habit, week, DEEP } from './report.js?v=663ea2b3';
+import { pages, sheets, wire } from './owner-pages.js?v=663ea2b3';
 
 const main = document.getElementById('main'), KEY = 'owner-session', $ = s => main.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -71,21 +71,24 @@ async function load(quiet = false) {
     }
   })().finally(() => { loading = null; });
 }
-const stamp = err => { const e = $('#at'); if (e) e.textContent = err ?? `${at.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} 更新(1分ごとに自動で更新)`; };
+const stamp = err => { const b = $('#bad'); if (b) { b.hidden = !err; b.textContent = err ?? ''; } const e = $('#at'); if (e) e.textContent = err ?? `${at.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} 更新(1分ごとに自動で更新)`; };
 setInterval(() => { if (!document.hidden && session && all) load(true); }, EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && session && all && Date.now() - at > EVERY / 2) load(true); });
 async function leave() { const s = session; session = null; all = null; visits = []; rows.clear(); last = null; keep.set(null); cache.clear(); known = null; try { indexedDB.deleteDatabase(KEPT); } catch { /* none */ } if (s) await ask('/auth/v1/logout', { method: 'POST', headers: { authorization: 'Bearer ' + s.a } }).catch(() => {}); }
 
 const today = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), DAY = 864e5;
 // ---------- where we are: the part of the address after # ----------
-// (nothing) summary; #visits #power #style #fans #weak #people #method; #P3 one person, #P3-style …; #hand-ID one hand
-const TABS = { top: '概要', visits: '訪問', power: '強さ', style: '打ち方', fans: '役', weak: '苦手', people: '人', method: '統計の方法' };
+// (nothing) summary; #visits #power #style #fans #weak #people #rank #differ #duel #duel-P3-P7 #method; #P3 one person, #P3-style …; #hand-ID one hand
+const TABS = { top: '概要', people: '人', power: '強さ', style: '打ち方', fans: '役', weak: '苦手', visits: '訪問', method: '統計の方法' };
+const FOLK = { people: '成績表', rank: '順位', differ: '違い', duel: '2人の比較' };
 const MINE = { top: 'まとめ', power: '強さ', style: '打ち方', fans: '役', weak: '苦手', hands: '対局' };
 function here() {
   const h = decodeURIComponent(location.hash.slice(1)), p = /^(P\d+)(?:-([a-z]+))?$/.exec(h), g = /^hand-([\w-]{3,60})$/.exec(h);
   if (g) return { page: 'hand', who: '', id: g[1] };
   if (p && [...names.values()].includes(p[1])) return { page: MINE[p[2]] ? p[2] : 'top', who: p[1] };
-  return { page: TABS[h] ? h : 'top', who: '' };
+  const d = /^duel-(P\d+)-(P\d+)$/.exec(h), id = n => [...names].find(x => x[1] === n)?.[0];
+  if (d || h === 'duel') { const l = people(all.filter(h => h.at >= since())).map(p => p.id), a = d && id(d[1]) || l[0], b = d && id(d[2]) || l.find(x => x !== a); return { page: 'duel', who: '', a, b }; }
+  return { page: TABS[h] || FOLK[h] ? h : 'top', who: '' };
 }
 const since = () => days ? Date.parse(today()) - 9 * 36e5 - (days - 1) * DAY : -Infinity;
 /** Answers by period and person; those from before the last update stay on the screen until the new ones are ready. */
@@ -96,8 +99,7 @@ addEventListener('scroll', () => { spot.set(at0, scrollY); }, { passive: true })
 main.addEventListener('click', e => { if (e.target.closest('a[href^="#"]')) clicked = true; });
 addEventListener('hashchange', () => { if (!all) return; at0 = location.hash; const y = clicked ? 0 : spot.get(at0) ?? 0; clicked = false; show(); scrollTo(0, y); });
 function frame() {
-  main.innerHTML = `<header><div class="head"><h1><a href="#">管理サイト</a></h1><div><button id="again">更新</button><button id="out">ログアウト</button></div></div>
-    <div class="bar"><p id="at" class="small soft"></p><select id="days" aria-label="期間">${[[0, '全期間'], [90, '直近90日'], [30, '直近30日'], [7, '直近7日']].map(([v, n]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${n}</option>`).join('')}</select></div></header><nav id="nav"></nav><div id="body"></div>`;
+  main.innerHTML = `<header><div class="head"><h1><a href="#">管理サイト</a></h1><div><select id="days" aria-label="期間">${[[0, '全期間'], [90, '直近90日'], [30, '直近30日'], [7, '直近7日']].map(([v, n]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${n}</option>`).join('')}</select><button id="again">更新</button></div></div><p id="bad" class="err small" role="alert" hidden></p></header><nav id="nav"></nav><div id="body"></div><footer class="bar"><p id="at" class="small soft"></p><button id="out">ログアウト</button></footer>`;
   $('#out').onclick = async () => { await leave(); login(); }; $('#again').onclick = () => load();
   $('#days').onchange = e => { days = +e.target.value; show(); }; at0 = location.hash; shown = '';
   show();
@@ -105,7 +107,9 @@ function frame() {
 /** Works out what the page needs, showing each part as soon as it is there. */
 async function show() {
   const me = ++run, { who, page } = here(), k = key(who); draw();
-  if (page === 'hand' || page === 'method' || done.get(k)?.done) return;
+  const two = async R => { const { a, b } = here(), n = a + b; R.duels ??= new Map(); if (page !== 'duel' || !a || !b || a === b || R.duels.has(n)) return; await new Promise(r => setTimeout(r, 15)); if (me !== run) throw 0; R.duels.set(n, pair(rules, R.hs, R.strength.sk, a, b)); };
+  if (done.get(k)?.done) return two(done.get(k)).then(() => { if (me === run && page === 'duel') draw(); }).catch(e => { if (e) throw e; });
+  if (page === 'hand' || page === 'method') return;
   const R = { who, hs: all.filter(h => h.at >= since() && (!who || names.get(h.player) === who)) }, hs = R.hs, stop = () => { if (me !== run) throw 0; };
   const go = async (k, f) => { await new Promise(r => setTimeout(r, 15)); stop(); R[k] = await f(); stop(); if (!stale.get(key(who))?.done) draw(); };
   done.set(k, R); draw();
@@ -114,17 +118,18 @@ async function show() {
     if (who) await go('rest', () => { const l = all.filter(h => h.at >= since()), S = strength(l), x = S.sk?.list.find(x => names.get(x.id) === who); R.peer = { S, x }; return l.filter(h => names.get(h.player) !== who); });
     await go('style', async () => { await prepare(rules, hs, stop); return style(rules, hs); });
     await go('fans', () => fans(hs));
-    if (who) await go('versus', async () => { await prepare(rules, R.rest, stop); return versus(rules, hs, R.rest); });
     await recall();
     await go('weak', () => weak(rules, hs, p => { stop(); const e = $('#wait'); if (e) e.textContent = `分析中… ${Math.round(p * 100)}%`; }));
+    if (who) await go('versus', async () => { await prepare(rules, R.rest, stop); return versus(rules, hs, R.rest); });
+    else { await go('ranks', () => R.strength.sk ? ranks(R.strength.sk) : null); await go('vary', () => vary(rules, hs, lucky(hs).score, stop)); }
     await go('links', () => links(hs)); remember();
-    await go('table', () => table(rules, hs, R.strength.sk)); await go('places', () => places(hs)); R.done = true; stale.delete(k); draw();
+    await go('table', () => table(rules, hs, R.strength.sk)); await go('places', () => places(hs)); await two(R); R.done = true; stale.delete(k); draw();
   } catch (e) { if (e) { console.error(e); if (me === run) $('#body').innerHTML = `<p class="err">分析できませんでした: ${esc(e.message)}</p>`; } else if (!R.done && done.get(k) === R) done.delete(k); }
 }
 /** Everything a page may look at. */
 function view() {
   const at = here(), R = done.get(key(at.who)), old = stale.get(key(at.who));
-  return { ...(R?.done || !old?.done ? R ?? {} : old), ...at, all, names, rules, bad, days, today: today(), daily: span(), visits, TABS, MINE, $ };
+  return { ...(R?.done || !old?.done ? R ?? {} : old), ...at, all, names, rules, bad, days, today: today(), daily: span(), visits, TABS, FOLK, MINE, $ };
 }
 function draw() {
   if (!$('#body') || !all) return;

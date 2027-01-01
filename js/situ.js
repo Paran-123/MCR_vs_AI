@@ -1,8 +1,8 @@
 // Strong and weak situations: where a player's choices fall behind kdens more, or less, than in the rest of their play.
-import { A, decode, replay } from './engine.js?v=8b94e6cd';
-import { scoreOf, choiceOf, riskOf, unseen } from './analysis.js?v=8b94e6cd';
-import { distances, AIMS } from './yaku.js?v=8b94e6cd';
-import { tP, gap, judge, steady } from './stats.js?v=8b94e6cd';
+import { A, decode, replay } from './engine.js?v=663ea2b3';
+import { scoreOf, choiceOf, riskOf, unseen } from './analysis.js?v=663ea2b3';
+import { distances, AIMS } from './yaku.js?v=663ea2b3';
+import { tP, gap, judge, steady } from './stats.js?v=663ea2b3';
 
 /** Ways to divide discards (0) and decisions on other players' tiles (1). Every decision is in one group of each division, or in none. */
 export const SPLITS = [
@@ -85,7 +85,7 @@ function marks(rules, h, me, x) {
   return mine && { ...mine, alts, at };
 }
 /** Rows per hand, kept because they are slow to find; the owner's page also keeps them between visits. */
-export const cache = new Map();
+export const cache = new Map(), ready = rec => cache.has((rec.player ?? '') + rec.id + ':' + rec.an?.v);
 /** The decisions of one reviewed hand: {k, kind, same, top, act, best, p, loss, diff, groups}; loss in expected points, null when it was not estimated. */
 export function spots(rules, rec) {
   const id = (rec.player ?? '') + rec.id + ':' + rec.an.v, old = cache.get(id);

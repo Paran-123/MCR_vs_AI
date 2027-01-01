@@ -1,10 +1,10 @@
 // What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
 // Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
-import { Hand, unpackWalls } from './engine.js?v=8b94e6cd';
-import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=8b94e6cd';
-import { FAN_JP, FAN_PT } from './tiles.js?v=8b94e6cd';
-import { METRICS, FLOW, pace } from './deep.js?v=8b94e6cd';
-import { situations, spots, habits, cost } from './situ.js?v=8b94e6cd';
+import { Hand, unpackWalls } from './engine.js?v=663ea2b3';
+import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=663ea2b3';
+import { FAN_JP, FAN_PT } from './tiles.js?v=663ea2b3';
+import { METRICS, FLOW, pace } from './deep.js?v=663ea2b3';
+import { situations, spots, habits, cost, ready, SPOTS } from './situ.js?v=663ea2b3';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */
@@ -44,19 +44,35 @@ export function lucky(hs) {
   return { b, score: h => h.result.scores[h.seat] - (h.an ? b * (h.an.s ?? h.an.shadow.result.scores[h.seat]) : 0) };
 }
 /** How much players really differ, and each player's edge drawn towards the average by how little is known. The spread itself is
- *  uncertain, so the answers are averaged over every spread, weighted by how well it fits (beforehand: half-normal, 3 points a hand as in stats.js). */
+ *  uncertain, so the answers are averaged over every spread, weighted by how well it fits (beforehand nearly flat, half-Cauchy of scale 10: a tighter
+ *  guess made the ranges too narrow where players really differ a lot). */
 export function skill(groups) {
   const g = groups.filter(x => x.y.length >= 5), N = g.reduce((t, x) => t + x.y.length, 0), k = g.length;
   if (k < 2 || N - k < 20) return null;
   const m = g.map(x => mean(x.y)), s2 = g.reduce((t, x, i) => t + x.y.reduce((a, v) => a + (v - m[i]) ** 2, 0), 0) / (N - k), e = g.map(x => s2 / x.y.length), grid = [];
   for (let tau = 0.125; tau < 20; tau += 0.25) {
     const w = e.map(v => 1 / (tau * tau + v)), W = w.reduce((a, b) => a + b), mu = w.reduce((t, v, i) => t + v * m[i], 0) / W;
-    grid.push({ tau, W, mu, l: -Math.log(W) / 2 + w.reduce((t, v, i) => t + Math.log(v) / 2 - v * (m[i] - mu) ** 2 / 2, 0) - tau * tau / 18 });
+    grid.push({ tau, W, mu, l: -Math.log(W) / 2 + w.reduce((t, v, i) => t + Math.log(v) / 2 - v * (m[i] - mu) ** 2 / 2, 0) - Math.log(1 + tau * tau / 100) });
   }
   const top = Math.max(...grid.map(q => q.l)), all = grid.reduce((t, q) => t + (q.p = Math.exp(q.l - top)), 0), avg = f => grid.reduce((t, q) => t + q.p / all * f(q), 0);
   const both = (c, v) => { const a = avg(c); return [a, Math.sqrt(avg(q => v(q) + (c(q) - a) ** 2))]; }, cut = p => { let t = 0; for (const q of grid) if ((t += q.p / all) >= p) return q.tau; return 20; }, [mu, se] = both(q => q.mu, q => 1 / q.W);
   const list = g.map((x, i) => { const f = q => q.tau ** 2 / (q.tau ** 2 + e[i]), [est, sd] = both(q => q.mu + f(q) * (m[i] - q.mu), q => f(q) * e[i] + (1 - f(q)) ** 2 / q.W); return { id: x.id, n: x.y.length, raw: m[i], est, sd }; });
-  return { k, mu, se, tau: avg(q => q.tau), lo: cut(0.025), hi: cut(0.975), sd: Math.sqrt(s2), list: list.sort((a, b) => b.est - a.est) };
+  const fit = { m, e, grid: grid.map(q => ({ ...q, p: q.p / all })), ids: g.map(x => x.id) };
+  return { fit, k, mu, se, tau: avg(q => q.tau), lo: cut(0.025), hi: cut(0.975), sd: Math.sqrt(s2), list: list.sort((a, b) => b.est - a.est) };
+}
+const PHI = z => z > 0 ? 1 - normalP(z) / 2 : normalP(z) / 2;
+/** Who of two is stronger, from the same picture of everybody: chance that i is, the difference and its 95% range. */
+export function duel(sk, i, j) {
+  const { m, e, grid } = sk.fit, q = grid.filter(x => x.p > 1e-7).map(x => { const t = x.tau ** 2, a = t / (t + e[i]), b = t / (t + e[j]); return { p: x.p, d: a * (m[i] - x.mu) - b * (m[j] - x.mu), s: Math.sqrt(a * e[i] + b * e[j] + (a - b) ** 2 / x.W) }; });
+  const up = y => q.reduce((t, x) => t + x.p * PHI((x.d - y) / x.s), 0), at = v => { let lo = -80, hi = 80; for (let k = 0; k < 50; k++) { const y = (lo + hi) / 2; up(y) > v ? lo = y : hi = y; } return lo; };
+  return { chance: up(0), diff: q.reduce((t, x) => t + x.p * x.d, 0), lo: at(0.975), hi: at(0.025) };
+}
+/** How sure the order is: many possible worlds are drawn that fit the results, and everybody's place is read off in each. */
+export function ranks(sk, runs = 4000) {
+  const { m, e, grid, ids } = sk.fit, k = m.length, n = k > 150 ? 1000 : runs, c = m.map(() => new Uint32Array(k)), th = new Float64Array(k), o = Array.from({ length: k }, (_, i) => i), sum = []; let s = 424243, t = 0; for (const x of grid) sum.push(t += x.p);
+  const u = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) + 0.5) / 2 ** 32; }, z = () => Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u());
+  for (let r = 0; r < n; r++) { const v = u() * t; let g = 0; while (sum[g] < v && g < grid.length - 1) g++; const q = grid[g], t2 = q.tau ** 2, mu = q.mu + z() / Math.sqrt(q.W); for (let i = 0; i < k; i++) { const f = t2 / (t2 + e[i]); th[i] = mu + f * (m[i] - mu) + Math.sqrt(f * e[i]) * z(); } o.sort((a, b) => th[b] - th[a]); o.forEach((i, p) => { c[i][p]++; }); }
+  return new Map(ids.map((id, i) => { let a = 0, lo = null, hi = null, avg = 0; for (let p = 0; p < k; p++) { a += c[i][p]; avg += c[i][p] * (p + 1); if (lo == null && a > n * 0.025) lo = p + 1; if (hi == null && a >= n * 0.975) hi = p + 1; } return [id, { lo, hi, avg: avg / n, first: c[i][0] / n }]; }));
 }
 const day = t => new Date(+new Date(t) + 9 * 36e5).toISOString().slice(0, 10);
 
@@ -139,14 +155,52 @@ export function pairs(xs, runs = 2000) {   // xs: per person [trait in odd hands
   return { r: real, p: (1 + hit) / (1 + u) };
 }
 export const TRAITS = [['鳴く割合', (h, f) => f.open > 0], ['聴牌できた割合', (h, f) => f.ready != null], ['和了の番数', h => h.result.winner === h.seat ? h.result.fan : null], ['放銃の割合', h => h.result.type === 'ron' && h.result.from === h.seat], ['kdensとの一致率', (h, f, rules) => { const r = h.an && spots(rules, h); return r?.length ? r.filter(x => x.same).length / r.length : null; }]];
-/** One person's ways of playing beside everybody else's. */
-export function versus(rules, mine, rest) {
-  const U = unit(rest), all = [...mine, ...rest], out = METRICS.map(([name, kind, good, d, f]) => {
-    const o = gap(all.map((h, i) => { const [a, b] = f(h.result, h.seat, facts(rules, h)[0]); return i < mine.length ? [h, +a, b, 0, 0] : [U.many ? h.player : h, 0, 0, +a, b]; }));
-    const ok = mine.length >= 20 && o.n >= 20 && o.m >= 20 && o.se > 0 && (kind !== 'r' || [o.got, o.n - o.got, o.its, o.m - o.its].every(x => x >= 5));
-    return { name, kind, good, d, ...o, p: ok && name !== '配牌の向聴数' ? o.pv : null };
+/** Everything one can measure in a hand of a person: of(h) = [amount, out of]. The last three need the review, or use it where it is there. */
+export function measures(rules, score) {
+  const own = METRICS.filter(m => m[0] !== '配牌の向聴数').map(([name, kind, good, d, f]) => ({ name, kind, good, d, of: h => { const [a, b] = f(h.result, h.seat, facts(rules, h)[0]); return [+a, b]; } })), rows = h => h.an && ready(h) ? spots(rules, h) : [];
+  return [...own, { name: 'kdensとの一致率', kind: 'r', good: 0, d: 1, of: h => { const r = rows(h); return [r.filter(x => x.same).length, r.length]; } },
+    { name: '判断による損得', kind: 'm', good: 1, d: 1, unit: '点', of: h => { const r = rows(h); return r.length ? [-r.reduce((t, x) => t + (x.same ? 0 : x.loss ?? 0), 0), 1] : [0, 0]; } },
+    { name: '牌の運を除いた点数', kind: 'm', good: 1, d: 1, unit: '点', of: h => [score(h), 1] }];
+}
+/** One person's (or one group's) ways of playing beside another's. times: how many such pairs one could have picked. */
+export function versus(rules, mine, rest, score = lucky([...mine, ...rest]).score, times = 1) {
+  const U = unit(rest), all = [...mine, ...rest], out = measures(rules, score).map(({ of, ...x }) => {
+    const o = gap(all.map((h, i) => { const [a, b] = of(h); return i < mine.length ? [h, a, b, 0, 0] : [U.many ? h.player : h, 0, 0, a, b]; }));
+    const ok = mine.length >= 20 && rest.length >= 20 && o.n >= 20 && o.m >= 20 && o.se > 0 && (x.kind !== 'r' || [o.got, o.n - o.got, o.its, o.m - o.its].every(v => v >= 5));
+    return { ...x, ...o, near: o.ai && !x.unit ? Math.abs(o.ai) * 0.1 : null, p: ok ? o.pv : null };
   });
-  return judge(out, mine.length);
+  return judge(out, mine.length + Math.min(rest.length, mine.length), times);
+}
+/** Fans of two people's wins, as shares of their own wins. */
+export function fansOf(A, B, times = 1) {
+  const w = l => l.filter(h => h.result.winner === h.seat), a = w(A), b = w(B), ids = new Map(); [a, b].forEach((l, k) => { for (const h of l) for (const [id] of h.result.fans) { if (!ids.has(id)) ids.set(id, [0, 0]); ids.get(id)[k]++; } });
+  return { a: a.length, b: b.length, list: judge([...ids].map(([id, [x, y]]) => ({ id, name: FAN_JP[id], pt: FAN_PT[id], a: x, b: y, me: a.length ? x / a.length : null, ai: b.length ? y / b.length : null, p: x + y >= 10 && a.length >= 10 && b.length >= 10 ? fisherP(x, a.length, y, b.length) : null })), A.length + B.length, times).sort((p, q) => q.me + q.ai - p.me - p.ai) };
+}
+/** Two people side by side. Strength comes from the picture of everybody; the rest from their own hands, with allowance for how many pairs one could pick. */
+export function pair(rules, hs, sk, a, b) {
+  const A = hs.filter(h => h.player === a), B = hs.filter(h => h.player === b), n = people(hs).filter(p => p.l.length >= 20).length, times = Math.max(1, n * (n - 1) / 2), i = sk ? sk.fit.ids.indexOf(a) : -1, j = sk ? sk.fit.ids.indexOf(b) : -1, { score } = lucky(hs);
+  const rows = l => l.filter(h => h.an && ready(h)).map(h => [h, spots(rules, h)]), ra = rows(A), rb = rows(B), N = Math.min(ra.length, rb.length);
+  const spot = SPOTS.map((x, g) => { let m = 0, q = 0; const c = [0, 0], o = gap([[ra, 0], [rb, 1]].flatMap(([l, k]) => l.map(([h, r]) => { let t = 0, n = 0; for (const y of r) if (y.groups.includes(g)) { t += y.same - y.top; n++; c[k] += y.same; } return k ? [h, 0, 0, t, n] : [h, t, n, 0, 0]; }))); return { ...x, ...o, sa: o.n ? c[0] / o.n : null, sb: o.m ? c[1] / o.m : null, p: N >= 20 && o.n >= 50 && o.m >= 50 && o.se ? o.pv : null }; });
+  return { A, B, times, duel: i >= 0 && j >= 0 ? duel(sk, i, j) : null, ways: A.length && B.length ? versus(rules, A, B, score, times) : [], fans: fansOf(A, B, times), spots: judge(spot, 2 * N, times), each: sk ? [1, 2, 3, 5].map(d => [d, 2 * ((1.96 + 0.8416) * sk.sd / d) ** 2]) : [] };
+}
+/** In what do people really differ? For every measure the hands are dealt out again among the people many times: p is how often chance alone
+ *  sets them as far apart as they are. spread: the standard deviation between people, with chance taken out; list: everybody, drawn towards the average. */
+export async function vary(rules, hs, score, stop) {
+  const P = people(hs).filter(p => p.l.length >= 10), L = P.flatMap(p => p.l), N = L.length, out = []; if (P.length < 3 || N < 60) return { k: P.length, list: [] };
+  const who = new Int32Array(N); { let i = 0; P.forEach((p, k) => { for (const _ of p.l) who[i++] = k; }); }
+  let s = 20270102; const rnd = k => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) % k; }, runs = Math.round(Math.max(400, Math.min(2000, 4e6 / N))), M = measures(rules, score).map(m => ({ ...m, v: L.map(m.of) }));
+  const use = M.map(m => { const A = m.v.reduce((t, x) => t + x[0], 0), B = m.v.reduce((t, x) => t + x[1], 0), avg = B ? A / B : null, r = Float64Array.from(m.v, x => avg == null ? 0 : x[0] - avg * x[1]), stat = w => { const S = new Float64Array(P.length); for (let i = 0; i < N; i++) S[w[i]] += r[i]; let t = 0; for (let k = 0; k < P.length; k++) t += S[k] ** 2 / P[k].l.length; return t; }; return { ...m, avg, B, r, stat, real: stat(who), hit: 0, n: 0, ok: B >= 60 && (m.kind !== 'r' || Math.min(A, B - A) >= 20) }; });
+  const q = Int32Array.from(who), go = async (list, times) => { for (let u = 0; u < times && list.length; u++) { for (let i = N - 1; i > 0; i--) { const j = rnd(i + 1), t = q[i]; q[i] = q[j]; q[j] = t; } for (const m of list) { m.n++; if (m.stat(q) >= m.real * (1 - 1e-12)) m.hit++; } if (u % 50 === 49) { await pause(); stop?.(); } } };
+  await go(use.filter(m => m.ok), runs); await go(use.filter(m => m.ok && m.hit < 10), Math.round(Math.min(20000, 2e7 / N)));
+  for (const m of use) {
+    const g = P.map((p, k) => { let a = 0, b = 0, c = 0; for (let i = 0; i < N; i++) if (who[i] === k) { a += m.v[i][0]; b += m.v[i][1]; c++; } return { id: p.id, a, b, c }; }).filter(x => x.b > 0), s2 = m.r.reduce((t, x) => t + x * x, 0) / N;   // what one hand adds, pooled over people
+    for (const x of g) { x.raw = x.a / x.b; x.v = s2 * x.c / x.b ** 2; }
+    // between people: DerSimonian and Laird, and each person's own value between the average and what was seen
+    const w = g.map(x => 1 / x.v), W = w.reduce((a, b) => a + b, 0), mu = g.reduce((t, x, i) => t + w[i] * x.raw, 0) / W, Q = g.reduce((t, x, i) => t + w[i] * (x.raw - mu) ** 2, 0), t2 = s2 > 0 && g.length > 2 ? Math.max(0, (Q - g.length + 1) / (W - w.reduce((a, b) => a + b * b, 0) / W)) : 0;
+    const list = g.map(x => { const f = t2 / (t2 + x.v), se = Math.sqrt(f * x.v + (1 - f) ** 2 / W); return { id: x.id, n: x.b, raw: x.raw, est: mu + f * (x.raw - mu), lo: x.raw - 1.96 * Math.sqrt(x.v), hi: x.raw + 1.96 * Math.sqrt(x.v), sd: se }; }).sort((a, b) => b.est - a.est || b.raw - a.raw);
+    out.push({ name: m.name, kind: m.kind, good: m.good, d: m.d, unit: m.unit, avg: mu, spread: Math.sqrt(t2), list, p: m.ok ? (1 + m.hit) / (1 + m.n) : null });
+  }
+  return { k: P.length, n: N, list: judge(out, N) };
 }
 let RULES = null;
 /** Slow when reviews are there: call it after `weak`. */
