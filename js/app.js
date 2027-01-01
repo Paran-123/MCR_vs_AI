@@ -1,16 +1,16 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=31b135e8';
-import { AI, Risk } from './ai.js?v=31b135e8';
-import { Store } from './store.js?v=31b135e8';
-import { Calls } from './calls.js?v=31b135e8';
-import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=31b135e8';
-import { compute, matches, describe, wilson } from './stats.js?v=31b135e8';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=31b135e8';
-import { AIMS, MEANS } from './yaku.js?v=31b135e8';
-import { Collect } from './collect.js?v=31b135e8';
-import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=31b135e8';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=31b135e8';
-import { REF } from './ref.js?v=31b135e8';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=31b135e8';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=8216e551';
+import { AI, Risk } from './ai.js?v=8216e551';
+import { Store } from './store.js?v=8216e551';
+import { Calls } from './calls.js?v=8216e551';
+import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=8216e551';
+import { compute, matches, describe, wilson } from './stats.js?v=8216e551';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=8216e551';
+import { AIMS, MEANS } from './yaku.js?v=8216e551';
+import { Collect } from './collect.js?v=8216e551';
+import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=8216e551';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=8216e551';
+import { REF } from './ref.js?v=8216e551';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=8216e551';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -18,6 +18,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const sign = (x, d = 0) => x == null ? '–' : (+x.toFixed(d) > 0 ? '+' : +x.toFixed(d) < 0 ? '−' : '') + Math.abs(x).toFixed(d);
 const cls = x => x > 0 ? 'plus' : x < 0 ? 'minus' : '';
 const pct = x => x == null ? '–' : (x * 100).toFixed(1) + '%';
+/** The owner's page shows a hand of another player in this very screen: a frame that gets the hand from there, keeps nothing and sends nothing but its review back. */
+const WATCH = parent !== self && location.hash === '#watch';
 const WHO = ['あなた', '下家', '対面', '上家'];
 const GR = { match: '一致', close: '次善', doubt: '疑問', far: '大差' };
 const LEN = { 1: '1局', 4: '4局戦', 16: '16局戦' };
@@ -35,7 +37,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = '31b135e8';   // set by tools/build_site.sh
+const VERSION = '8216e551';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -64,8 +66,8 @@ function go(v) {
   view = v; waiting = null; sel = null; closeSheet();
   $('#nav').hidden = !TABS.includes(v);
   for (const b of $('#nav').children) b.dataset.tab === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
-  try { sessionStorage.setItem('view', v); } catch { /* ok */ }
-  refresh(); app.scrollTop = 0; notice();
+  if (!WATCH) try { sessionStorage.setItem('view', v); } catch { /* ok */ }
+  refresh(); app.scrollTop = 0; if (!WATCH) notice();
   if (TABS.includes(v)) update();
 }
 const TABLES = ['table', 'review'];
@@ -153,6 +155,7 @@ function aiStatus() {
   const p = ai.progress.reduce((a, b) => a + b, 0) / 3;
   return `<div class="bar"><i style="width:${p * 100}%"></i></div><p class="small soft num">kdens3を準備中 ${(p * 73).toFixed(0)} / 73 MB(初回だけ。Wi-Fi推奨)</p>`;
 }
+const loadingAI = () => ai.state === 'ready' ? '' : `<div class="aistat">${aiStatus()}</div>`, tell = m => parent.postMessage({ kdens: m }, location.origin);
 function paintAI() { document.querySelectorAll('.aistat').forEach(e => { e.innerHTML = aiStatus(); }); }
 
 // ---------- home ----------
@@ -263,7 +266,7 @@ function review(rec) {
   if (!analysing.has(rec.id)) {
     const job = { p: 0 };
     job.promise = tools().then(t => analyze(t, rec, p => { job.p = p; const e = $('#anp'); if (e && e.dataset.id === rec.id) e.style.width = p * 100 + '%'; }))
-      .then(an => { const r = { ...rec, an: clean(an) }; if (!store.recs.get(rec.id)?.del) store.save(r); collect.flush(); return r; })
+      .then(an => { const r = { ...rec, an: clean(an) }; if (WATCH) { tell({ id: rec.id, an: r.an }); return r; } if (!store.recs.get(rec.id)?.del) store.save(r); collect.flush(); return r; })
       .finally(() => analysing.delete(rec.id));
     job.promise.catch(() => {});
     analysing.set(rec.id, job);
@@ -429,7 +432,7 @@ async function openReview(rec, at) {
   R = { rec, k: 0, line: 'real', open: true, back: view === 'table' || view === 'stats' ? view : 'records' };
   build(); go('review');
   if (!reviewed(rec)) {
-    if (rec.an) jump(1, true);
+    if (at != null) { R.k = Math.min(+at, R.steps.length); drawReviewState(); } else if (rec.an) jump(1, true);
     try { const r = await review(rec); if (R?.rec.id === rec.id) { R.rec = r; build(); if (view === 'review') drawReview(); } }
     catch (e) { toast('検討できませんでした: ' + e.message); }
   } else if (at != null) { R.k = +at; drawReviewState(); }
@@ -479,25 +482,25 @@ function takes(x) {
 function opinion(h) {
   const { rec, k, line } = R, me = rec.seat;
   if (h.phase === 'end') {
-    const s = rec.an && summary(rec.an), x = rec.result.scores[me], y = rec.an?.shadow.result.scores[me];
+    const s = rec.an && summary(rec.an), x = rec.result.scores[me], own = rec.an?.shadow, y = own?.result.scores[me];
     return `<div class="row between"><b>${line === 'real' ? outcome({ ...rec, result: h.result }) + (R.beaten ? '(頭ハネ)' : '') : 'kdensが打った結果: ' + outcome({ ...rec, result: h.result })}</b><button data-do="fansheet">点数の内訳</button></div>
-      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}${(() => { const l = rec.an.d.map(lossOf).filter(v => v != null && v !== 0); return l.length ? `<br>違う手での損得(推定)は、合わせて<b class="num ${sum(l) > 0 ? 'bad' : 'good'}">${sg(-sum(l))}点</b>` : ''; })()}</p><p class="num">実際の対局のあなた: ${outcome(rec)}${R.beaten ? '(頭ハネ)' : ''} <b class="${cls(x)}">${sign(x)}</b><br>あなたの席をkdensが打つと: ${outcome({ ...rec, result: rec.an.shadow.result })} <b class="${cls(y)}">${sign(y)}</b></p>${reviewed(rec) ? '' : progress(rec)}` : ''}`;
+      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}${(() => { const l = rec.an.d.map(lossOf).filter(v => v != null && v !== 0); return l.length ? `<br>違う手での損得(推定)は、合わせて<b class="num ${sum(l) > 0 ? 'bad' : 'good'}">${sg(-sum(l))}点</b>` : ''; })()}</p><p class="num">実際の対局の${WHO[0]}: ${outcome(rec)}${R.beaten ? '(頭ハネ)' : ''} <b class="${cls(x)}">${sign(x)}</b>${own ? `<br>${WHO[0]}の席をkdensが打つと: ${outcome({ ...rec, result: own.result })} <b class="${cls(y)}">${sign(y)}</b>` : ''}</p>${reviewed(rec) ? '' : progress(rec)}` : ''}`;
   }
-  if (line !== 'real') return '<p class="soft">あなたの席もkdensが打った場合の進行です。</p>';
-  if (!rec.an) return `<p>kdensが検討しています…</p>${progress(rec)}<p class="small soft">この間も牌譜は再生できます。</p>`;
+  if (line !== 'real') return `<p class="soft">${WHO[0]}の席もkdensが打った場合の進行です。</p>`;
+  if (!rec.an) return `<p>kdensが検討しています…</p>${loadingAI()}${progress(rec)}<p class="small soft">この間も牌譜は再生できます。</p>`;
   const x = rec.an.d.find(d => d.k === k);
-  if (!x) return `<p class="soft">${h.phase === 'self' && h.turn !== me ? WHO[(h.turn - me + 4) % 4] + 'の番です。' : 'あなたの選択はありません。'}「次の判断」で自分の次の選択に、「次のズレ」でkdensと違う手に飛べます。</p>`;
+  if (!x) return `<p class="soft">${h.phase === 'self' && h.turn !== me ? WHO[(h.turn - me + 4) % 4] + 'の番です。' : WHO[0] + 'の選択はありません。'}「次の判断」で${WATCH ? WHO[0] : '自分'}の次の選択に、「次のズレ」でkdensと違う手に飛べます。</p>`;
   const list = x.t.slice(0, F.land ? 4 : 5).filter(([, p], i) => i < 3 || p >= 0.005), top = list[0][1];
   if (!list.some(([a]) => a === x.a)) { if (F.land) list.length = Math.min(3, list.length); list.push([x.a, x.p]); }
   const g = grade(x), ls = g === 'match' ? null : lossOf(x), gain = ls == null ? null : -ls;
-  return `<div class="cand head"><span class="what"><i class="sq"></i>あなた: <span class="grade g-${g}">${GR[g]}</span>${gain == null ? '' : `<b class="num ${gain < 0 ? 'bad' : gain > 0 ? 'good' : ''}">${sg(gain)}点</b>`}</span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}<em>${x.e || x.c ? '期待点' : ''}</em></div>` + list.map(([a, p]) => {
+  return `<div class="cand head"><span class="what"><i class="sq"></i>${WHO[0]}: <span class="grade g-${g}">${GR[g]}</span>${gain == null ? '' : `<b class="num ${gain < 0 ? 'bad' : gain > 0 ? 'good' : ''}">${sg(gain)}点</b>`}</span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}<em>${x.e || x.c ? '期待点' : ''}</em></div>` + list.map(([a, p]) => {
     const d = decode(a);
     let note = '', taken = null, rr = robOf(x, a), est = null;
     if (d.k === 'play') { const hand = h.hands[me].slice(); hand.splice(hand.indexOf(d.tile), 1); note = outlook(h, me, hand).text; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); }
     if (x.w || x.c) { est = valueOf(x, a); if (est[1] == null) est = null; }
     if (taken) taken = whole(sum(taken));
     return `<div class="cand ${a === x.a ? 'mine' : ''} ${taken && d.tile === pickOf(x) ? 'pick' : ''}" ${taken ? `data-pick="${d.tile}"` : ''}><span class="what">${actName(a, h)}</span><small>${note.replace('・有効牌', F.land ? ' ' : '').replace('・待ち', ' ')}${taken && F.land ? `<span>鳴かれ ${taken}</span>` : ''}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${rr == null ? '' : rk(rr)}</em>${F.land ? '' : `<em class="tk">${taken ?? ''}</em>`}<em class="${est ? cls(est[1]) : ''}">${est ? sign(est[1], 1) : ''}</em></div>`;
-  }).join('') + (R.fixed?.small && x.m ? `<p class="small tks">${Object.entries(takes(x)).map(([j, l]) => `<span>${WHO[j]} <b>${l.join(' ')}</b></span>`).join('')}</p>` : '') + (reviewed(rec) ? '' : `<p class="small soft">和了率・放銃率・期待点を計算しています…</p>${progress(rec)}`);
+  }).join('') + (R.fixed?.small && x.m ? `<p class="small tks">${Object.entries(takes(x)).map(([j, l]) => `<span>${WHO[j]} <b>${l.join(' ')}</b></span>`).join('')}</p>` : '') + (reviewed(rec) ? '' : `<p class="small soft">和了率・放銃率・期待点を計算しています…</p>${loadingAI()}${progress(rec)}`);
 }
 function drawReviewState() {
   const h = stateAt(R.k), me = R.rec.seat, area = $('.play-area');
@@ -512,7 +515,7 @@ function drawReview() {
   sel = null;
   const dis = R.rec.an && R.line === 'real' ? '' : 'disabled';
   app.innerHTML = `<div class="review"><div class="side"><div class="top"><button data-do="back">戻る</button><span class="grow small num" id="whereat"></span><button data-do="reopen">${R.open ? '手牌を隠す' : '全員の手牌'}</button><button data-do="turn">${document.body.classList.contains('land') ? '縦に' : '横に'}</button><button data-do="recmenu" aria-label="この牌譜の操作">操作</button></div>
-    ${R.rec.an ? `<div class="seg"><button data-line="real" aria-pressed="${R.line === 'real'}">あなたの局</button><button data-line="ai" aria-pressed="${R.line === 'ai'}">kdensが打ったら</button></div>` : '<div></div>'}
+    ${R.rec.an?.shadow ? `<div class="seg"><button data-line="real" aria-pressed="${R.line === 'real'}">${WHO[0]}の局</button><button data-line="ai" aria-pressed="${R.line === 'ai'}">kdensが打ったら</button></div>` : '<div></div>'}
     <div class="op" style="order:2"></div>
     <div class="track" style="order:3">${dis ? '' : `<svg aria-hidden="true">${R.rec.an.d.map(x => [x.k, grade(x)]).filter(x => x[1] !== 'match').map(([k, g]) => `<rect class="k-${g}" x="${(k / (R.steps.length || 1) * 100).toFixed(2)}%" width="3" height="7" rx="1"/>`).join('')}</svg>`}<input type="range" id="seek" min="0" max="${R.steps.length}" value="${R.k}" aria-label="手順"></div>
     <div class="ctl" style="order:4"><button data-jump="-1" ${dis}>前の<br>ズレ</button><button data-own="-1">前の<br>判断</button><button data-step="-1">戻す</button><button data-step="1">進める</button><button data-own="1">次の<br>判断</button><button data-jump="1" ${dis}>次の<br>ズレ</button></div></div>
@@ -522,7 +525,7 @@ function drawReview() {
 /** To your next or previous choice: a discard, a win, or a tile you could have called. */
 function toOwn(dir) {
   const k = dir > 0 ? R.mine.find(x => x > R.k) : R.mine.filter(x => x < R.k).pop();
-  if (k == null) return toast(dir > 0 ? 'この先に自分の判断はありません' : 'これより前に自分の判断はありません');
+  if (k == null) return toast(dir > 0 ? 'この先に判断はありません' : 'これより前に判断はありません');
   R.k = k; drawReviewState();
 }
 function jump(dir, quiet) {
@@ -831,10 +834,10 @@ const DO = {
   async shareno() { if (Object.keys(collect.s.sent).length) return DO.shareoff(); closeSheet(); collect.answer(false); toast('対局データは送りません。記録はこの端末の中だけです'); if (view === 'data') data(); },
   async shareoff() { const all = collect.erases; try { await collect.stop(); toast(all ? '送信をやめ、送った分を消しました' : '送信をやめました'); } catch { toast('送信はやめました。送った分はまだ消せていません。通信できるときにもう一度押してください'); } closeSheet(); if (view === 'data') data(); },
   help: fanTable, close: closeSheet,
-  back() { const b = R.back; R = null; if (b === 'table' && T) { go('table'); resultSheet(); } else go(b === 'stats' ? b : 'records'); },
+  back() { if (WATCH) { closeSheet(); return tell({ close: true }); } const b = R.back; R = null; if (b === 'table' && T) { go('table'); resultSheet(); } else go(b === 'stats' ? b : 'records'); },
   reopen() { R.open = !R.open; drawReview(); },
   fansheet() { const h = stateAt(R.k), me = R.rec.seat; sheet(resultBody(h.result, h, me) + pts([0, 1, 2, 3].map(j => h.result.scores[(me + j) % 4])) + '<button data-do="close">閉じる</button>'); },
-  recmenu() { sheet('<h2>この牌譜</h2><div class="btns"><button data-do="exportone">書き出す</button><button data-do="del">削除する</button><button data-do="close">閉じる</button></div>'); },
+  recmenu() { sheet('<h2>この牌譜</h2><div class="btns"><button data-do="exportone">書き出す</button>' + (WATCH ? '' : '<button data-do="del">削除する</button>') + '<button data-do="close">閉じる</button></div>'); },
   exportone() { saveFile(`kdens-${R.rec.id}.json`, { app: 'kdens-mcr', v: 1, hands: [R.rec] }); closeSheet(); },
   del() { sheet('<h2>この牌譜を削除しますか</h2><p>成績からも除かれ、元に戻せません。</p><div class="btns"><button data-do="delyes">削除する</button><button data-do="close">やめる</button></div>'); },
   async delyes() { const r = R.rec; R = null; await store.remove(r); go('records'); toast('削除しました'); },
@@ -879,13 +882,21 @@ document.addEventListener('change', e => {
   ls.set('cfg', cfg); if (t.dataset.cfg === 'numbers') makeSheet(cfg.numbers);
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && $('#sheet [data-do=close]')) closeSheet();
+  if (e.key === 'Escape') { if ($('#sheet [data-do=close]')) closeSheet(); else if (WATCH && R) DO.back(); }
   if (view === 'review' && e.target.id !== 'seek' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { R.k = Math.max(0, Math.min(R.steps.length, R.k + (e.key === 'ArrowRight' ? 1 : -1))); drawReviewState(); }
 });
 
 try {
   const art = makeSheet(cfg.numbers);
   rules = await Rules.load(await (await fetch(new URL('../mcr.wasm', import.meta.url))).arrayBuffer());
+  if (WATCH) {
+    await art; ai.load().catch(() => {});
+    addEventListener('message', e => {
+      const m = e.source === parent && e.origin === location.origin && e.data?.show; if (!m) return;
+      WHO[0] = m.name; openReview(m.rec, m.at).catch(x => toast(x.message));
+    });
+    app.innerHTML = ''; tell({ ready: true });
+  } else {
   await Promise.all([store.open(), art]);
   ai.load();
   let v = 'home'; try { v = sessionStorage.getItem('view') || 'home'; } catch { /* ok */ }
@@ -893,6 +904,7 @@ try {
   const greet = () => { collect.visit(); notice(); collect.flush(); };
   greet();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { update(); greet(); } });
+  }
 } catch (e) {
   app.innerHTML = `<p class="boot">起動できませんでした。<br>${esc(e.message)}<br><br>iOS 16.4以降のSafari、または新しいChromeで開いてください。</p>`;
 }

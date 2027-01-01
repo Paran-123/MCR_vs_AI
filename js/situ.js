@@ -1,8 +1,8 @@
 // Strong and weak situations: where a player's choices fall behind kdens more, or less, than in the rest of their play.
-import { A, decode, replay } from './engine.js?v=31b135e8';
-import { valueOf, tiltOf, TILT, riskOf, unseen } from './analysis.js?v=31b135e8';
-import { distances, AIMS } from './yaku.js?v=31b135e8';
-import { tP, normalP, gap, judge, steady } from './stats.js?v=31b135e8';
+import { A, decode, replay } from './engine.js?v=8216e551';
+import { valueOf, tiltOf, TILT, riskOf, unseen } from './analysis.js?v=8216e551';
+import { distances, AIMS } from './yaku.js?v=8216e551';
+import { tP, normalP, gap, judge, steady } from './stats.js?v=8216e551';
 
 /** Ways to divide discards (0) and decisions on other players' tiles (1). Every decision is in one group of each division, or in none. */
 export const SPLITS = [
@@ -36,6 +36,19 @@ export function lean(an) {
     let risk = null; for (let i = 1; i < (x.r?.length ?? 0); i += 2) risk = Math.max(risk ?? 0, x.r[i]);
     return [x.k, x.a, lossOf(x), risk, ...list.flatMap(([c, p]) => [c, p, c >= A.PLAY && c < A.CHI ? riskOf(x, c - A.PLAY) : null])];
   });
+}
+
+/** A short review that came over the net, checked number by number; undefined when anything else is in it. Anybody can send to the store. */
+export function sound(an) {
+  const act = a => Number.isInteger(a) && a >= 0 && a < 235, part = p => typeof p === 'number' && p >= 0 && p <= 1, pts = v => v === null || typeof v === 'number' && Math.abs(v) < 2000;
+  const row = r => Array.isArray(r) && r.length >= 7 && r.length % 3 === 1 && r.length < 40 && Number.isInteger(r[0]) && r[0] >= 0 && act(r[1]) && pts(r[2]) && (r[3] === null || part(r[3])) && r.slice(4).every((v, i) => i % 3 ? i % 3 === 2 && v === null || part(v) : act(v)) && r.slice(4).some((v, i) => i % 3 === 0 && v === r[1]);
+  if (!an || !Number.isInteger(an.v) || !(pts(an.s ?? null)) || !Array.isArray(an.l) || an.l.length > 200 || !an.l.every(row)) return undefined;
+  return { v: an.v, l: an.l, ...(an.s == null ? {} : { s: an.s }), ...(an.c ? { c: 1 } : {}) };
+}
+/** The other way: a short review as far as the review screen can show it while the full one is being made. */
+export function brief(an) {
+  if (!(an = sound(an))) return undefined;
+  return { v: 0, d: an.l.map(r => { const t = [], x = { k: r[0], a: r[1] }; x.r = []; for (let i = 4; i < r.length; i += 3) { t.push([r[i], r[i + 1]]); if (r[i + 2] != null) x.r.push(r[i] - A.PLAY, r[i + 2]); } x.t = t; x.p = t.find(y => y[0] === x.a)[1]; if (!x.r.length) delete x.r; return x; }) };
 }
 
 /** What a choice can be off in. Each is counted both ways; the text says what to do about it. */

@@ -1,10 +1,10 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=31b135e8';
-import { spots } from './situ.js?v=31b135e8';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=31b135e8';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText } from './view.js?v=31b135e8';
-import { week, back, habit, need, people, duel, KEEP, DEEP } from './report.js?v=31b135e8';
+import { decode, replay } from './engine.js?v=8216e551';
+import { spots } from './situ.js?v=8216e551';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=8216e551';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText } from './view.js?v=8216e551';
+import { week, back, habit, need, people, duel, KEEP, DEEP } from './report.js?v=8216e551';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -53,7 +53,7 @@ const main2 = r => r.fans.slice().sort((a, b) => FAN_PT[b[0]] - FAN_PT[a[0]]).sl
 const result = h => { const r = h.result; return r.type === 'draw' ? '流局' : `${r.winner === h.seat ? r.type === 'tsumo' ? 'ツモ和了' : 'ロン和了' : r.from === h.seat && r.type === 'ron' ? '放銃' : 'ほかの人の和了'} ${r.fan}番`; };
 const rate = (rules, h) => { const q = h.an ? spots(rules, h) : []; return q.length ? q.filter(x => x.same).length / q.length : null; };
 const lost = (rules, h) => { const q = h.an ? spots(rules, h).filter(x => !x.same && x.loss != null) : []; return h.an ? q.reduce((t, x) => t + x.loss, 0) : null; };
-const handRows = (V, l) => grid(['対局', ...(V.who ? [] : ['人']), '席', '結果', '点', '一致率', '判断の損'], l.map(h => [go('hand-' + h.id, jp(h.at).slice(5)), ...(V.who ? [] : [go(V.names.get(h.player), V.names.get(h.player))]), WIND[h.quan] + '場' + WIND[h.seat] + '家', result(h) + (h.result.fans?.length ? `<small>${main2(h.result)}</small>` : ''), sg(h.result.scores[h.seat], 0), pc(rate(V.rules, h), 0), h.an ? lost(V.rules, h).toFixed(1) : '–']));
+const handRows = (V, l) => grid(['対局', ...(V.who ? [] : ['人']), '席', '結果', '点', '一致率', '判断の損', '検討'], l.map(h => [go('hand-' + h.id, jp(h.at).slice(5)), ...(V.who ? [] : [go(V.names.get(h.player), V.names.get(h.player))]), WIND[h.quan] + '場' + WIND[h.seat] + '家', result(h) + (h.result.fans?.length ? `<small>${main2(h.result)}</small>` : ''), sg(h.result.scores[h.seat], 0), pc(rate(V.rules, h), 0), h.an ? lost(V.rules, h).toFixed(1) : '–', go(`hand-${h.id}@all`, '開く')]));
 
 // ---------- sentences ----------
 const few = (U, who) => U.many || who ? '' : `<p class="warn">まだ${U.k}人分${U.k >= 10 ? 'で、少数の人に偏っている' : ''}なので、「この人たち」についての結果です。プレイヤー一般の傾向と言うには、10人以上が偏りなく打つ必要があります。</p>`;
@@ -72,9 +72,9 @@ function weekText(V) {
 }
 const styleTable = (l, me, than) => grid(['項目', me, than, '差', '95%の範囲', '補正後のp値', '1割の差が分かる局数'], l.map(x => { const k = x.kind === 'r' ? 100 : 1, d = x.kind === 'r' ? 1 : x.d; return [x.name, val(x, x.me), val(x, x.ai), x.diff == null ? '–' : sg(x.diff * k, d), x.se && x.p != null ? `${sg(x.lo * k, d)}〜${sg(x.hi * k, d)}` : '–', pv(x.adj), x.need ? '約' + num(round(x.need)) : '–']; }));
 const fanRow = x => ({ name: x.name, sub: x.pt + '番', a: x.me, b: x.ai, ta: pc(x.me), tb: pc(x.ai), level: x.level });
-const casesOf = (V, l) => l.length ? `<div class="links small">実例: ${l.slice(0, 4).map(({ h, r }) => go('hand-' + h.id, `${jp(h.at).slice(5, 10)} ${r.turn + 1}巡目`)).join(' ')}</div>` : '';
+const casesOf = (V, l) => l.length ? `<div class="links small">実例: ${l.slice(0, 4).map(({ h, r }) => go(`hand-${h.id}@${r.k}`, `${jp(h.at).slice(5, 10)} ${r.turn + 1}巡目`)).join(' ')}</div>` : '';
 
-const lossCases = V => (l, way) => l.length ? `<h4>${way === 'bad' ? '損が大きかった場面' : '得が大きかった場面'}</h4><ul class="lc">${l.map(({ h, r }) => `<li><a href="#hand-${h.id}">${jp(h.at).slice(5, 10)} ${r.turn + 1}巡目</a><span>${act(r.act)}</span><span>kdens ${act(r.best)}</span><b class="${way}">${sg(-r.loss)}点</b></li>`).join('')}</ul>` : '';
+const lossCases = V => (l, way) => l.length ? `<h4>${way === 'bad' ? '損が大きかった場面' : '得が大きかった場面'}</h4><ul class="lc">${l.map(({ h, r }) => `<li><a href="#hand-${h.id}@${r.k}">${jp(h.at).slice(5, 10)} ${r.turn + 1}巡目</a><span>${act(r.act)}</span><span>kdens ${act(r.best)}</span><b class="${way}">${sg(-r.loss)}点</b></li>`).join('')}</ul>` : '';
 /** The findings of each page in a few words, each with a link to it. */
 function findings(V) {
   // a page with nothing to tell yet takes one line with the others like it, instead of a box of its own
@@ -86,9 +86,10 @@ function findings(V) {
     ${it('weak', '苦手と癖', w ? w.n ? (w.cost.total.me != null ? `<p>${costText(w.cost)}</p>` : '') + list([...top2(w.habits).map(x => `<b>${x.name}</b>(${x.n}回、逆は${x.other}回)${badge(x.level)}`), ...top2(w.spots).filter(x => x.diff < 0).map(x => `<b>${x.name}</b>が苦手${badge(x.level)}`)], 'はっきりした癖や苦手は、まだありません。') : '<p>検討済みの対局がまだありません。</p>' : WAIT)}`;
   return `<ul class="says">${out}</ul>${calm.length ? `<p class="small soft">はっきりした違いがまだ無い項目: ${calm.join('、')}</p>` : ''}`;
 }
+const ROOM = 270000;   // hands until tools/collect.sql takes no more (400 MB at about 1.45 KB each, measured)
 function trust(V) {
   const S = V.strength, U = S.U, n = S.n, g = [[n >= 300, '300局以上', `${num(n)}局`], [U.k >= 30, '30人以上', `${U.k}人`], [U.eff >= 15, '特定の人に偏らない', `実質${U.eff.toFixed(1)}人分`], [n > 0 && S.reviewed / n >= 0.6, '6割以上が検討済み', n ? pc(S.reviewed / n, 0) : '–']];
-  return sec('データの量', g.every(x => x[0]) ? '細かい違いまで判定できる量があります。' : 'まだ足りない所があります。足りない間は「まだ分からない」が多く出ます。', `<ul class="goals">${g.map(([ok, t, v]) => `<li><span class="${ok ? 'ok' : 'no'}">${ok ? '十分' : '不足'}</span>${t}<b>${v}</b></li>`).join('')}</ul>${V.bad ? small(`ルールどおりに再現できず、除いた対局が${V.bad}局あります。`) : ''}${small('同意して送った人の分だけです。同意しなかった人は打ち方が違うかもしれないので、「利用者全員」の結果とは言い切れません。')}`);
+  return sec('データの量', g.every(x => x[0]) ? '細かい違いまで判定できる量があります。' : 'まだ足りない所があります。足りない間は「まだ分からない」が多く出ます。', `<ul class="goals">${g.map(([ok, t, v]) => `<li><span class="${ok ? 'ok' : 'no'}">${ok ? '十分' : '不足'}</span>${t}<b>${v}</b></li>`).join('')}<li><span class="${V.stored < ROOM * 0.8 ? 'ok' : 'no'}">${V.stored < ROOM * 0.8 ? '余裕あり' : '残りわずか'}</span>保存場所(約${num(ROOM / 1e4)}万局まで)<b>${num(V.stored)}局</b></li></ul>${V.bad ? small(`ルールどおりに再現できず、除いた対局が${V.bad}局あります。`) : ''}${small('同意して送った人の分だけです。同意しなかった人は打ち方が違うかもしれないので、「利用者全員」の結果とは言い切れません。')}`);
 }
 
 // ---------- pages ----------
@@ -192,10 +193,10 @@ export const pages = {
     const meld = p => `<span class="meld">${pais(p.t === 1 ? [p.tile - 1, p.tile, p.tile + 1] : Array(p.t + 1).fill(p.tile))}${p.hidden ? '<small>暗</small>' : ''}</span>`, sort = l => [...l].sort((a, b) => a - b);
     const seat = j => { const s = (h.seat + j) % 4, l = g.hands[s].slice(), win = r.winner === s; if (win && r.type === 'tsumo') l.pop(); return `<div class="seat ${win ? 'won' : ''}"><h3>${WIND[s]}家 ${j ? 'kdens' : who}<b>${sg(r.scores[s], 0)}点</b></h3><div class="pais">${pais(sort(l))}${win ? pai(r.tile, 'hit') : ''}${g.packs[s].map(meld).join('')}</div><div class="pais river">${g.rivers[s].map(d => pai(d.tile, (d.tsumogiri ? 'tg ' : '') + (d.taken == null ? '' : 'gone'))).join('')}</div></div>`; };
     const L = lost(V.rules, h);
-    return sec(`${go(who, who)}の対局`, `${jp(h.at)}、${WIND[h.quan]}場${WIND[h.seat]}家、${h.len === 1 ? '1局だけの対局' : `${h.len}局戦の${h.no + 1}局目`}`, `<p class="big">${result(h)} <b>${sg(r.scores[h.seat], 0)}点</b>${h.an?.s != null ? `<small>同じ牌山でkdensが打つと ${sg(h.an.s, 0)}点</small>` : ''}</p><p class="links">${i > 0 ? go('hand-' + mates[i - 1].id, '‹ 前の局') : ''} ${i < mates.length - 1 ? go('hand-' + mates[i + 1].id, '次の局 ›') : ''}</p>`)
+    return sec(`${go(who, who)}の対局`, `${jp(h.at)}、${WIND[h.quan]}場${WIND[h.seat]}家、${h.len === 1 ? '1局だけの対局' : `${h.len}局戦の${h.no + 1}局目`}`, `<p class="big">${result(h)} <b>${sg(r.scores[h.seat], 0)}点</b>${h.an?.s != null ? `<small>同じ牌山でkdensが打つと ${sg(h.an.s, 0)}点</small>` : ''}</p><p class="links">${i > 0 ? go('hand-' + mates[i - 1].id, '‹ 前の局') : ''} ${i < mates.length - 1 ? go('hand-' + mates[i + 1].id, '次の局 ›') : ''}</p><p><a class="open" href="#hand-${h.id}@all">検討画面で開く</a></p>` + small('牌譜を1手ずつ再生し、全部の手の候補ごとの和了率・放銃率・鳴かれる確率・期待点を見られます。初めて開く局は、この端末のkdensが計算します。'))
       + sec('終わったときの卓', '', [0, 1, 2, 3].map(seat).join('') + small('上の段が手牌と鳴いた牌、下の段が捨て牌です。暗い牌はツモ切り、薄い牌は鳴かれたか、ロンされた牌です。'))
       + (r.fans?.length ? sec('和了の役', '', grid(['役', '番'], [...r.fans.map(([id, n]) => [FAN_JP[id] + (n > 1 ? ' ×' + n : ''), FAN_PT[id] * n]), ['<b>合計</b>', `<b>${r.fan}番</b>`]])) : '')
-      + sec('kdensと違った判断', !h.an ? 'まだ検討されていない局です。' : q.length ? `${q.length}手のうち${q.length - seen.length}手が同じでした(一致率${pc((q.length - seen.length) / q.length, 0)})。違った手の期待点は、合計で${Math.abs(L).toFixed(1)}点の${L > 0 ? '損' : '得'}です(推定)。` : '比べられる判断がない局でした。', seen.map(({ x, hand, drawn, cur, packs }) => { const l = hand.slice(); if (drawn != null) l.splice(l.lastIndexOf(drawn), 1); return `<div class="seat"><h3>${x.turn + 1}巡目${x.kind ? `、${TILE_JP[cur]}を鳴くか` : ''}<b>${x.loss == null ? '' : (x.loss > 0 ? '損 ' : '得 ') + Math.abs(x.loss).toFixed(1) + '点'}</b></h3><div class="pais">${pais(sort(l))}${drawn != null ? pai(drawn, 'hit') : ''}${packs.map(meld).join('')}${cur != null ? '<small>捨てられた牌</small>' + pai(cur, 'hit') : ''}</div><p class="vs"><span>${who}: ${act(x.act)}</span><span>kdens: ${act(x.best)}</span><small>kdensが${who}の手を選ぶ確率 ${pc(x.p, 0)}、自分の手を選ぶ確率 ${pc(x.top, 0)}</small></p></div>`; }).join(''));
+      + sec('kdensと違った判断', !h.an ? 'まだ検討されていない局です。' : q.length ? `${q.length}手のうち${q.length - seen.length}手が同じでした(一致率${pc((q.length - seen.length) / q.length, 0)})。違った手の期待点は、合計で${Math.abs(L).toFixed(1)}点の${L > 0 ? '損' : '得'}です(推定)。` : '比べられる判断がない局でした。', seen.map(({ x, hand, drawn, cur, packs }) => { const l = hand.slice(); if (drawn != null) l.splice(l.lastIndexOf(drawn), 1); return `<div class="seat"><h3>${x.turn + 1}巡目${x.kind ? `、${TILE_JP[cur]}を鳴くか` : ''}<b>${x.loss == null ? '' : (x.loss > 0 ? '損 ' : '得 ') + Math.abs(x.loss).toFixed(1) + '点'}</b></h3><p class="links small">${go(`hand-${h.id}@${x.k}`, 'この場面を検討画面で見る')}</p><div class="pais">${pais(sort(l))}${drawn != null ? pai(drawn, 'hit') : ''}${packs.map(meld).join('')}${cur != null ? '<small>捨てられた牌</small>' + pai(cur, 'hit') : ''}</div><p class="vs"><span>${who}: ${act(x.act)}</span><span>kdens: ${act(x.best)}</span><small>kdensが${who}の手を選ぶ確率 ${pc(x.p, 0)}、自分の手を選ぶ確率 ${pc(x.top, 0)}</small></p></div>`; }).join(''));
   },
   method() {
     return sec('判定の4段階', '', grid(['表示', '意味'], [['<span class="lv sure">はっきり</span>', '差があると言えます。たくさんの項目を比べても、何度この画面を見ても、間違える確率は5%以下になるよう作っています'], ['<span class="lv hint">ありそう</span>', 'いま見る限り差がありそうです。データが増えると消えることもあります'], ['<span class="lv same">ほぼ同じ</span>', '差があっても1割より小さいと言えます'], ['まだ分からない', 'データが足りないか、偶然で説明できる範囲です。「差がない」という意味ではありません']]).replace('class="scroll"', 'class="wrap"'))

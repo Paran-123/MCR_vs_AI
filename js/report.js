@@ -1,10 +1,10 @@
 // What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
 // Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
-import { Hand, unpackWalls } from './engine.js?v=31b135e8';
-import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=31b135e8';
-import { FAN_JP, FAN_PT } from './tiles.js?v=31b135e8';
-import { METRICS, FLOW, pace } from './deep.js?v=31b135e8';
-import { situations, spots, habits, cost, ready, SPOTS } from './situ.js?v=31b135e8';
+import { Hand, unpackWalls } from './engine.js?v=8216e551';
+import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=8216e551';
+import { FAN_JP, FAN_PT } from './tiles.js?v=8216e551';
+import { METRICS, FLOW, pace } from './deep.js?v=8216e551';
+import { situations, spots, habits, cost, ready, SPOTS, sound } from './situ.js?v=8216e551';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */
@@ -22,9 +22,10 @@ export async function clean(rules, rows, tell) {
       if (!x) {
         played.set(r, null);
         const w = unpackWalls(r.walls), h = new Hand(rules, { quan: r.quan, walls: w });
-        if (![0, 1, 2, 3].includes(r.seat) || ![0, 1, 2, 3].includes(r.quan) || !Number.isFinite(r.at) || !/^[\w-]{3,60}$/.test(r.id) || w.flat().sort((a, b) => a - b).some((t, i) => t !== i >> 2)) throw 0;
+        if (![1, 4, 16].includes(r.len) || !Number.isInteger(r.no) || r.no < 0 || r.no > 15 || !/^[\w-]{3,60}$/.test(r.match) || typeof r.id !== 'string' || typeof r.match !== 'string' || !Array.isArray(r.moves) || !r.moves.every(Number.isInteger) || ![0, 1, 2, 3].includes(r.seat) || ![0, 1, 2, 3].includes(r.quan) || !Number.isFinite(r.at) || !/^[\w-]{3,60}$/.test(r.id) || w.flat().sort((a, b) => a - b).some((t, i) => t !== i >> 2)) throw 0;
         for (let i = 0; h.phase !== 'end';) { const c = {}; for (const p of h.deciders()) c[p] = r.moves[i++]; h.step(c); }
-        played.set(r, x = { ...r, result: h.result, an: r.an && Array.isArray(r.an.l) ? r.an : undefined });
+        // only what was checked goes on: anybody can send to the store
+        played.set(r, x = { id: r.id, match: r.match, no: r.no, len: r.len, at: r.at, quan: r.quan, seat: r.seat, walls: r.walls, moves: h.moves, result: h.result, an: sound(r.an) });
       }
       const old = first.get(r.id);
       if (old) { up.set(root(player), root(old.player)); if (x.an && !old.an) old.an = x.an; return; }
