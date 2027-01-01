@@ -1,8 +1,8 @@
 // Strong and weak situations: where a player's choices fall behind kdens more, or less, than in the rest of their play.
-import { A, decode, replay } from './engine.js?v=fff3ce38';
-import { valueOf, tiltOf, TILT, riskOf, unseen } from './analysis.js?v=fff3ce38';
-import { distances, AIMS } from './yaku.js?v=fff3ce38';
-import { tP, normalP, gap, judge, steady } from './stats.js?v=fff3ce38';
+import { A, decode, replay } from './engine.js?v=ff008eb6';
+import { valueOf, tiltOf, TILT, riskOf, unseen } from './analysis.js?v=ff008eb6';
+import { distances, AIMS } from './yaku.js?v=ff008eb6';
+import { tP, normalP, gap, judge, steady } from './stats.js?v=ff008eb6';
 
 /** Ways to divide discards (0) and decisions on other players' tiles (1). Every decision is in one group of each division, or in none. */
 export const SPLITS = [
@@ -49,6 +49,13 @@ export function sound(an) {
 export function brief(an) {
   if (!(an = sound(an))) return undefined;
   return { v: 0, d: an.l.map(r => { const t = [], x = { k: r[0], a: r[1] }; x.r = []; for (let i = 4; i < r.length; i += 3) { t.push([r[i], r[i + 1]]); if (r[i + 2] != null) x.r.push(r[i] - A.PLAY, r[i + 2]); } x.t = t; x.p = t.find(y => y[0] === x.a)[1]; if (!x.r.length) delete x.r; return x; }) };
+}
+
+/** A short review as analyze() takes it to work the estimates out again: kdens' opinions and the score of its own game stay; only those are needed. */
+export function seed(an, seat) {
+  if (!((an = sound(an))?.v >= 5)) return undefined;
+  const d = an.l.map(r => { const t = []; for (let i = 4; i < r.length; i += 3) t.push([r[i], r[i + 1]]); const p = t.find(y => y[0] === r[1])[1]; return { k: r[0], a: r[1], p, t: t.slice(0, 5) }; });   // a sixth is there only because it was chosen
+  return { v: 5, d, ...(an.s == null ? {} : { shadow: { result: { scores: [0, 1, 2, 3].map(i => i === seat ? an.s : 0) } } }) };
 }
 
 /** What a choice can be off in. Each is counted both ways; the text says what to do about it. */

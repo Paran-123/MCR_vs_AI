@@ -1,9 +1,9 @@
 // The worker behind reviews: everything that is not kdens itself is worked out here, so that the page stays free.
-import { Rules } from './engine.js?v=fff3ce38';
-import { Models } from './models.js?v=fff3ce38';
-import { analyze } from './analysis.js?v=fff3ce38';
-import { wins8 } from './outlook.js?v=fff3ce38';
-import { features } from './calls.js?v=fff3ce38';
+import { Rules } from './engine.js?v=ff008eb6';
+import { Models } from './models.js?v=ff008eb6';
+import { analyze } from './analysis.js?v=ff008eb6';
+import { wins8 } from './outlook.js?v=ff008eb6';
+import { features } from './calls.js?v=ff008eb6';
 
 let rules, models, at, seq = 0, urgent = 0, hold = false, rest = 0, timer = 0, waiting = [];
 const asked = new Map();

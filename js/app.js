@@ -1,17 +1,17 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=fff3ce38';
-import { AI } from './ai.js?v=fff3ce38';
-import { Store } from './store.js?v=fff3ce38';
-import { Desk } from './desk.js?v=fff3ce38';
-import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=fff3ce38';
-import { compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=fff3ce38';
-import { Models } from './models.js?v=fff3ce38';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=fff3ce38';
-import { AIMS, MEANS } from './yaku.js?v=fff3ce38';
-import { Collect } from './collect.js?v=fff3ce38';
-import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits } from './deep.js?v=fff3ce38';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts } from './view.js?v=fff3ce38';
-import { REF } from './ref.js?v=fff3ce38';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=fff3ce38';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=ff008eb6';
+import { AI } from './ai.js?v=ff008eb6';
+import { Store } from './store.js?v=ff008eb6';
+import { Desk } from './desk.js?v=ff008eb6';
+import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=ff008eb6';
+import { compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=ff008eb6';
+import { Models } from './models.js?v=ff008eb6';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=ff008eb6';
+import { AIMS, MEANS } from './yaku.js?v=ff008eb6';
+import { Collect } from './collect.js?v=ff008eb6';
+import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits } from './deep.js?v=ff008eb6';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts } from './view.js?v=ff008eb6';
+import { REF } from './ref.js?v=ff008eb6';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=ff008eb6';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -38,7 +38,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), reviewed = r => complete(r.an), fresh = r => !((r.an?.v ?? 0) >= 5);
-const VERSION = 'fff3ce38';   // set by tools/build_site.sh
+const VERSION = 'ff008eb6';   // set by tools/build_site.sh
 const desk = new Desk(ai);
 let fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
@@ -926,7 +926,7 @@ try {
   if (WATCH) {
     await art; ai.load().catch(() => {});
     addEventListener('message', e => {
-      const d = e.source === parent && e.origin === location.origin && e.data, m = d?.show; if (d?.work) review(d.work).catch(x => tell({ id: d.work.id, fail: x.message })); if (!m) return;
+      const d = e.source === parent && e.origin === location.origin && e.data, m = d?.show; if (d?.work) review(d.work, d.quiet).catch(x => tell({ id: d.work.id, fail: x.message })); if (!m) return;
       WHO[0] = m.name; openReview(m.rec, m.at).catch(x => toast(x.message));
     });
     app.innerHTML = ''; tell({ ready: true });

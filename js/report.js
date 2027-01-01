@@ -1,11 +1,11 @@
 // What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
 // Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
-import { Hand, unpackWalls } from './engine.js?v=fff3ce38';
-import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=fff3ce38';
-import { FAN_JP, FAN_PT } from './tiles.js?v=fff3ce38';
-import { METRICS, FLOW, pace, byWaits } from './deep.js?v=fff3ce38';
-import { TILT } from './analysis.js?v=fff3ce38';
-import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=fff3ce38';
+import { Hand, unpackWalls } from './engine.js?v=ff008eb6';
+import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=ff008eb6';
+import { FAN_JP, FAN_PT } from './tiles.js?v=ff008eb6';
+import { METRICS, FLOW, pace, byWaits } from './deep.js?v=ff008eb6';
+import { TILT } from './analysis.js?v=ff008eb6';
+import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=ff008eb6';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */
@@ -29,8 +29,8 @@ export async function clean(rules, rows, tell) {
         played.set(r, x = { id: r.id, match: r.match, no: r.no, len: r.len, at: r.at, quan: r.quan, seat: r.seat, walls: r.walls, moves: h.moves, result: h.result, an: sound(r.an) });
       }
       const old = first.get(r.id);
-      if (old) { up.set(root(player), root(old.player)); if (x.an && !old.an) old.an = x.an; return; }
-      x.player = player; first.set(r.id, x); hs.push(x);
+      if (old) { up.set(root(player), root(old.player)); if ((x.an?.v ?? -1) > (old.an?.v ?? -1)) old.an = x.an; return; }
+      x.player = x.from = player; first.set(r.id, x); hs.push(x);
     } catch { bad++; }
   }, tell);
   for (const h of hs) h.player = root(h.player);

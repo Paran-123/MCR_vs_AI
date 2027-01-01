@@ -1,10 +1,11 @@
 // The owner's page: signs in to the store and shows the report. What protects the data is the store itself (tools/collect.sql):
 // it gives rows to the owner's sign-in only, so this page can be public without showing anything.
-import { STORE, parcel } from './collect.js?v=fff3ce38';
-import { Rules } from './engine.js?v=fff3ce38';
-import { brief } from './situ.js?v=fff3ce38';
-import { people, standing } from './report.js?v=fff3ce38';
-import { pages, sheets, wire } from './owner-pages.js?v=fff3ce38';
+import { STORE, parcel } from './collect.js?v=ff008eb6';
+import { Rules } from './engine.js?v=ff008eb6';
+import { brief, seed } from './situ.js?v=ff008eb6';
+import { AN_V } from './analysis.js?v=ff008eb6';
+import { people, standing } from './report.js?v=ff008eb6';
+import { pages, sheets, wire } from './owner-pages.js?v=ff008eb6';
 
 const main = document.getElementById('main'), KEY = 'owner-session', $ = s => main.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -39,6 +40,8 @@ function login(msg = '') {
 const busy = t => { const e = $('#body'); if (e) e.innerHTML = `<p class="soft" role="status">${esc(t)}</p>`; else main.innerHTML = `<p class="soft" role="status">${esc(t)}</p>`; };
 const rows = new Map(), EVERY = 60000; let last = null, loading = null, at = null;
 const overview = async () => { const o = await ask('/rest/v1/rpc/overview', { method: 'POST', body: '{}', headers: { authorization: 'Bearer ' + await token() } }).catch(e => { if (e.status === 401) { session = null; keep.set(null); throw new Out(); } throw e; }); if (!o.owner) { await leave(); throw new Out('このユーザーには見る権限がありません。'); } return o; };
+/** Reviews with estimates of an older version are worked out again here; the store keeps what was sent. By row: the new short review. */
+const renewed = new Map(), better = r => { const an = renewed.get(r.player + r.id); return an && !(r.data.an?.v >= AN_V) ? { ...r, data: { ...r.data, an } } : r; };
 let put = [], reset = true;   // what the worker has not heard of yet
 /** Brings what changed since the last time; everything when hands were taken back in between. */
 async function pull(o, tell) {
@@ -53,9 +56,9 @@ async function load(quiet = false) {
   return loading = (async () => {
     try {
       if (!quiet && !all) busy('読み込み中…');
-      const o = await overview(), fresh = !all || o.hands !== rows.size || o.changed !== last;
+      const o = await overview(), moved0 = !all || o.hands !== rows.size || o.changed !== last, fresh = moved0 || put.length > 0;
       if (fresh && !last) await unpack();
-      if (fresh) await pull(o, all ? null : n => busy(`読み込み中… ${n}局`));
+      if (moved0) await pull(o, all ? null : n => busy(`読み込み中… ${n}局`));
       const v = await read('visits?select=day,devices,fresh&order=day.desc&limit=1000').then(v => v.reverse()), moved = JSON.stringify(v) !== JSON.stringify(visits); visits = v;
       if (fresh) {
         rules ??= await Rules.load(await (await fetch(new URL('../mcr.wasm', import.meta.url))).arrayBuffer());
@@ -66,7 +69,7 @@ async function load(quiet = false) {
         ids = new Map([...names].map(x => [x[1], x[0]])); stale = done; done = new Map(); spans = new Map(); warm = !done0; done0 = true;
       }
       at = new Date();
-      if (!$('#days')) frame(); else if (fresh) show(); else if (moved || !quiet) draw(); stamp();
+      if (!$('#days')) frame(); else if (fresh) show(); else if (moved || !quiet) draw(); stamp(); if (fresh) watch.renew();
     } catch (e) {
       if (!session && !(e instanceof Out)) return;
       if (e instanceof Out) return login(e.message || 'もう一度ログインしてください。');
@@ -78,7 +81,7 @@ async function load(quiet = false) {
 const stamp = err => { const b = $('#bad'); if (b) { b.hidden = !err; b.textContent = err ?? ''; } const e = $('#at'); if (e) e.textContent = err ?? `${at.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} 更新(1分ごとに自動で更新)`; };
 setInterval(() => { if (!document.hidden && session && all) load(true); }, EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && session && all && Date.now() - at > EVERY / 2) load(true); });
-async function leave() { const s = session; watch.end(); session = null; all = null; visits = []; rows.clear(); put = []; reset = true; last = null; keep.set(null); brain.end(); try { indexedDB.deleteDatabase(KEPT); } catch { /* none */ } if (s) await ask('/auth/v1/logout', { method: 'POST', headers: { authorization: 'Bearer ' + s.a } }).catch(() => {}); }
+async function leave() { const s = session; watch.end(); session = null; all = null; visits = []; rows.clear(); renewed.clear(); put = []; reset = true; last = null; keep.set(null); brain.end(); try { indexedDB.deleteDatabase(KEPT); } catch { /* none */ } if (s) await ask('/auth/v1/logout', { method: 'POST', headers: { authorization: 'Bearer ' + s.a } }).catch(() => {}); }
 
 const today = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), DAY = 864e5;
 // ---------- where we are: the part of the address after # ----------
@@ -114,7 +117,7 @@ addEventListener('scroll', () => { spot.set(at0, scrollY); }, { passive: true })
 main.addEventListener('click', e => { if (e.target.closest('#dowork')) watch.work(); if (e.target.closest('a[href^="#"]')) clicked = inside = true; });
 addEventListener('hashchange', () => { if (!all) return; at0 = location.hash; const y = clicked && !here().open ? 0 : spot.get(at0) ?? 0; clicked = false; show(); scrollTo(0, y); });
 function frame() {
-  main.innerHTML = `<header><div class="head"><h1><a href="#">管理サイト</a></h1><div><select id="days" aria-label="期間">${[[0, '全期間'], [90, '直近90日'], [30, '直近30日'], [7, '直近7日']].map(([v, n]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${n}</option>`).join('')}</select><button id="again">更新</button></div></div><p id="bad" class="err small" role="alert" hidden></p></header><nav id="nav"></nav><div id="body"></div><footer class="bar"><p id="at" class="small soft"></p><button id="out">ログアウト</button></footer>`;
+  main.innerHTML = `<header><div class="head"><h1><a href="#">管理サイト</a></h1><div><select id="days" aria-label="期間">${[[0, '全期間'], [90, '直近90日'], [30, '直近30日'], [7, '直近7日']].map(([v, n]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${n}</option>`).join('')}</select><button id="again">更新</button></div></div><p id="bad" class="err small" role="alert" hidden></p></header><nav id="nav"></nav><div id="body"></div><footer class="bar"><p id="new" class="small soft" role="status"></p><p id="at" class="small soft"></p><button id="out">ログアウト</button></footer>`;
   $('#out').onclick = async () => { await leave(); login(); }; $('#again').onclick = () => load();
   $('#days').onchange = e => { days = +e.target.value; show(); }; at0 = location.hash; shown = '';
   show();
@@ -138,15 +141,15 @@ const brain = (() => {
       if (wants(at).includes(d.name) || d.id) soon();
     } else if (d.n !== n) return; else if (d.part != null) { const e = $('#wait'); if (e) e.textContent = `分析中… ${Math.round(d.part * 100)}%`; } else if (d.error) $('#body').innerHTML = `<p class="err">分析できませんでした: ${esc(d.error)}</p>`;
   };
-  const up = () => { if (w) return w; w = new Worker(new URL('./brain.js?v=fff3ce38', import.meta.url), { type: 'module' }); w.onmessage = on; w.onerror = e => { e.preventDefault?.(); w.terminate(); w = null; put = [...rows.values()]; reset = true; last = null; got?.no(new Error('分析を始められませんでした。ページを読み込み直してください。')); }; return w; };
-  return { take: tell => new Promise((ok, no) => { got = { ok, no, tell }; up().postMessage({ put, reset }); put = []; reset = false; }).finally(() => { got = null; }), ask: q => up().postMessage({ ...q, n: ++n }), end() { w?.terminate(); w = null; got?.no(new Error('logout')); } };
+  const up = () => { if (w) return w; w = new Worker(new URL('./brain.js?v=ff008eb6', import.meta.url), { type: 'module' }); w.onmessage = on; w.onerror = e => { e.preventDefault?.(); w.terminate(); w = null; put = [...rows.values()]; reset = true; last = null; got?.no(new Error('分析を始められませんでした。ページを読み込み直してください。')); }; return w; };
+  return { take: tell => new Promise((ok, no) => { got = { ok, no, tell }; up().postMessage({ put: put.map(better), reset }); put = []; reset = false; }).finally(() => { got = null; }), ask: q => up().postMessage({ ...q, n: ++n }), end() { w?.terminate(); w = null; got?.no(new Error('logout')); } };
 })();
 let later = 0; const soon = () => { later ||= setTimeout(() => { later = 0; if (!all) return; const at = here(); if (!stale.get(key(at.who)) || full(done.get(key(at.who)), at)) { stale.delete(key(at.who)); draw(); } }, 16); };
 /** Everything a page may look at. */
 function view() {
   const at = here(), k = key(at.who), R = done.get(k), old = stale.get(k), use = !full(R, at) && full(old, at) ? old : R ?? {};
   if (at.page === 'why') at.a = picks(at, use)[0]?.[1] ?? at.a;
-  return { ...use, hs: part(at.who).hs, rest: part(at.who).rest, ...at, all, names, rules, bad, stored: rows.size, todo: watch.todo(), working: watch.said(), failed: watch.err, days, today: today(), daily: span(), visits, TABS, FOLK, MINE, $ };
+  return { ...use, hs: part(at.who).hs, rest: part(at.who).rest, ...at, all, names, rules, bad, stored: rows.size, todo: watch.todo(), working: watch.said(), old: watch.old(), failed: watch.err, days, today: today(), daily: span(), visits, TABS, FOLK, MINE, $ };
 }
 function draw() {
   if (!$('#body') || !all) return;
@@ -168,7 +171,11 @@ const db = () => new Promise((ok, no) => { const q = indexedDB.open(KEPT, 1); q.
 async function pack() {
   if (session) try { const d = await db(); if (!session) return d.close(); const t = d.transaction('rows', 'readwrite'); t.objectStore('rows').put({ last, rows: [...rows.values()] }, 'hands'); await new Promise(r => { t.oncomplete = t.onerror = t.onabort = r; }); d.close(); } catch { /* only more to load */ }
 }
+async function packNew() {
+  if (session) try { const d = await db(); if (!session) return d.close(); const t = d.transaction('rows', 'readwrite'); t.objectStore('rows').put([...renewed].filter(x => rows.has(x[0])), 'renewed'); await new Promise(r => { t.oncomplete = t.onerror = t.onabort = r; }); d.close(); } catch { /* worked out again */ }
+}
 async function unpack() {
+  try { const d = await db(), q = d.transaction('rows').objectStore('rows').get('renewed'), v = await new Promise(r => { q.onsuccess = () => r(q.result); q.onerror = () => r(); }); d.close(); for (const [k, an] of v ?? []) if (an.v === AN_V) renewed.set(k, an); } catch { /* ditto */ }
   try { const d = await db(), q = d.transaction('rows').objectStore('rows').get('hands'), v = await new Promise(r => { q.onsuccess = () => r(q.result); q.onerror = () => r(); }); d.close(); if (v?.last) { for (const r of v.rows) { rows.set(r.player + r.id, r); put.push(r); } last = v.last; } } catch { /* ditto */ }
 }
 // The full review: the app's own screen in a frame (app.js, WATCH). Players send a review in short only, so kdens works the rest out here, once per hand.
@@ -176,26 +183,37 @@ const watch = (() => {
   const DB = 'owner-reviews'; let box = null, ready = false, now = null, job = null;
   const open = () => new Promise((ok, no) => { const q = indexedDB.open(DB, 1); q.onupgradeneeded = () => q.result.createObjectStore('an'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
   const get = async id => { try { const d = await open(), q = d.transaction('an').objectStore('an').get(id), v = await new Promise(r => { q.onsuccess = () => r(q.result); q.onerror = () => r(); }); d.close(); return v; } catch { /* worked out again */ } };
-  const put = async (id, an) => { if (session) try { const d = await open(), t = d.transaction('an', 'readwrite'); t.objectStore('an').put(an, id); await new Promise(r => { t.oncomplete = t.onerror = t.onabort = r; }); d.close(); } catch { /* ditto */ } };
+  const keepFull = async (id, an) => { if (session) try { const d = await open(), t = d.transaction('an', 'readwrite'); t.objectStore('an').put(an, id); await new Promise(r => { t.oncomplete = t.onerror = t.onabort = r; }); d.close(); } catch { /* ditto */ } };
   const post = async () => {
     const me = now; if (!ready || !me) return; const { h, at } = me, an = await get(h.id) ?? brief(h.an); if (now !== me) return;
     box.contentWindow.postMessage({ show: { name: names.get(h.player), at: at === 'all' ? null : +at, rec: plain(h, an) } }, location.origin);
   };
   const plain = ({ id, match, no, len, at, quan, seat, walls, moves, result }, an) => JSON.parse(JSON.stringify({ id, match, no, len, at, quan, seat, walls, moves, result, an }));
   const frame = () => { box = document.createElement('iframe'); box.title = '検討'; box.id = 'watch'; box.src = new URL('../index.html' + VERQ + '#watch', import.meta.url); document.body.append(box); };
-  const open1 = h => !rows.get(h.player + h.id)?.data.an;
+  const open1 = h => !h.an, old1 = h => h.an && !(h.an.v >= AN_V), row = h => rows.get(h.from + h.id);
   // A review the player's device never finished goes to the store in the short form that device would have sent.
-  const file = (h, an) => ask('/rest/v1/rpc/send', { method: 'POST', body: JSON.stringify({ player: h.player, hands: [parcel({ ...rows.get(h.player + h.id).data, an })] }) });
+  const file = (h, an) => ask('/rest/v1/rpc/send', { method: 'POST', body: JSON.stringify({ player: h.from, hands: [parcel({ ...row(h).data, an })] }) });
+  const given = new Set(); let halt = false;   // hands that could not be done are not tried again before the page is loaded anew
   const next = () => {
-    if (!job || !ready) return; const e = $('#work'); job.h = job.l[job.i];
-    if (!job.h) { job = null; load(true); return; }
-    if (e) e.textContent = said(); box.contentWindow.postMessage({ work: plain(job.h) }, location.origin);
+    if (!job || !ready || job.h) return; const e = $('#work'), h = job.h = job.l.shift();
+    if (!h) { const lost = job.lost; job = null; packNew(); news(lost ? `推定値を新しくできなかった局が${lost}局あります。次に開いた時にもう一度試します。` : ''); load(true); return; }
+    if (job.open && !open1(h)) { job.open = false; load(true); }   // those are all done; the older estimates go on
+    if (e) e.textContent = said(); news(fresh());
+    if (old1(h)) get(h.id).then(an => { if (job?.h === h) an?.v >= AN_V ? done1(h, an) : box.contentWindow.postMessage({ work: plain(h, an?.v >= 5 ? an : seed(h.an, h.seat)), quiet: true }, location.origin); });
+    else box.contentWindow.postMessage({ work: plain(h) }, location.origin);
   };
-  const said = () => job ? `検討しています… ${job.i + 1} / ${job.l.length}局` : '';
+  const news = t => { const e = $('#new'); if (e) e.textContent = t; }, fresh = () => job ? `推定値を新しくしています… 残り${job.l.filter(old1).length + (job.h && old1(job.h) ? 1 : 0)}局` : '';
+  const said = () => job?.open ? `検討しています… 残り${job.l.filter(open1).length + (job.h && open1(job.h) ? 1 : 0)}局` : '';
+  /** The new review counts at once in this browser; the figures follow when all are done, or when new hands arrive. */
+  const done1 = (h, an) => { const r = row(h); if (r) { renewed.set(h.from + h.id, parcel({ ...r.data, an }).an); put.push(r); if (renewed.size % 20 === 0) packNew(); } job.h = null; job.bad = 0; next(); };
   const got = async m => {
     const h = job?.h?.id === m.id ? job.h : now?.h.id === m.id ? now.h : null; if (!h) return;
-    try { if (m.fail) throw new Error(m.fail); put(h.id, m.an); if (open1(h)) await file(h, m.an); } catch (x) { if (job?.h === h) { job = null; watch.err = `検討を中断しました: ${x.message}`; if (all) draw(); } return; }
-    if (job?.h === h) { job.i++; next(); }
+    try { if (m.fail) throw new Error(m.fail); if (!(m.an.v >= AN_V) && old1(h)) throw new Error('推定値を読み込めませんでした'); if (m.an.shadow.moves) keepFull(h.id, m.an); if (open1(h)) await file(h, m.an); } catch (x) {
+      if (job?.h !== h) return;
+      if (old1(h)) { given.add(h.id); job.h = null; job.lost = (job.lost ?? 0) + 1; job.bad = (job.bad ?? 0) + 1; if (job.bad > 2) { halt = true; job.lost += job.l.filter(old1).length; job.l = job.l.filter(open1); } return next(); }
+      job = null; watch.err = `検討を中断しました: ${x.message}`; if (all) draw(); return;
+    }
+    if (job?.h === h) done1(h, m.an);
   };
   addEventListener('message', e => {
     const m = box && e.source === box.contentWindow && e.origin === location.origin && e.data?.kdens; if (!m) return;
@@ -209,7 +227,10 @@ const watch = (() => {
       frame();
     },
     err: '', said, todo: () => all.filter(open1),
-    work() { const l = all.filter(open1).sort((a, b) => b.at - a.at); if (job || !l.length) return; watch.err = ''; job = { l, i: 0 }; draw(); if (box) next(); else frame(); },
+    /** Hands without a review first, then the older estimates. */
+    work() { const l = all.filter(open1).sort((a, b) => b.at - a.at); if (job?.open || !l.length) return; watch.err = ''; job ??= { l: [] }; job.open = true; job.l.unshift(...l); draw(); if (box) next(); else frame(); },
+    renew() { if (job || halt) return; const l = all.filter(h => old1(h) && !given.has(h.id)).sort((a, b) => b.at - a.at); if (!l.length) return; job = { l }; news(fresh()); if (box) next(); else frame(); },
+    old: () => all.filter(old1).length,
     end() { box?.remove(); box = null; ready = false; now = null; job = null; document.body.classList.remove('watching'); try { indexedDB.deleteDatabase(DB); } catch { /* none */ } },
   };
 })();

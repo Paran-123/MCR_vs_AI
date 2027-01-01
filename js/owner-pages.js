@@ -1,10 +1,10 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=fff3ce38';
-import { spots } from './situ.js?v=fff3ce38';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=fff3ce38';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts } from './view.js?v=fff3ce38';
-import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=fff3ce38';
+import { decode, replay } from './engine.js?v=ff008eb6';
+import { spots } from './situ.js?v=ff008eb6';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=ff008eb6';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts } from './view.js?v=ff008eb6';
+import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=ff008eb6';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -146,7 +146,7 @@ const count = (V, d) => { const by = new Map(); for (const h of V.hs) { const k 
 export const pages = {
   top(V) {
     if (!V.hs) return WAIT; const d = V.daily, now = d.at(-1), tot = d.reduce((t, x) => t + x.n, 0), hs = V.hs;
-    return undone(V) + tiles([tile('今日の訪問', num(now.n) + '台', `うち初めて${now.fresh}台`), tile('訪問の合計', num(tot) + '台', `1日平均${(tot / d.length).toFixed(1)}台`), tile('打った人', num(new Set(hs.map(h => h.player)).size) + '人', '同意した人だけ'), tile('集まった対局', num(hs.length) + '局', `検討済み${num(hs.filter(h => h.an).length)}局`)])
+    return undone(V) + tiles([tile('今日の訪問', num(now.n) + '台', `うち初めて${now.fresh}台`), tile('訪問の合計', num(tot) + '台', `1日平均${(tot / d.length).toFixed(1)}台`), tile('打った人', num(new Set(hs.map(h => h.player)).size) + '人', '同意した人だけ'), tile('集まった対局', num(hs.length) + '局', `検討済み${num(hs.filter(h => h.an).length)}局${V.old ? `(推定値の更新待ち${num(V.old)}局)` : ''}`)])
       + sec('いま言えること', '', findings(V) + small(`見出しを押すと、くわしいページに移ります。${go('method', '判定のしかた')}`)) + sec('1人ずつ見る', '', peopleLinks(V)) + (V.strength ? trust(V) : '');
   },
   visits(V) {
