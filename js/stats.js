@@ -1,19 +1,17 @@
 // Pure statistics over saved hands. A hand record's scores are indexed by seat wind; rec.seat is the player.
-import { summary } from './analysis.js?v=40a198f0';
-import { replay } from './engine.js?v=40a198f0';
+import { summary } from './analysis.js?v=8b94e6cd';
+import { replay } from './engine.js?v=8b94e6cd';
 
 export function describe(xs) {
   const n = xs.length;
   if (!n) return { n, mean: null, sd: null, lo: null, hi: null, p: null };
   const mean = xs.reduce((a, b) => a + b, 0) / n;
   if (n < 2) return { n, mean, sd: null, lo: null, hi: null, p: null };
-  const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)), se = sd / Math.sqrt(n), t = tCrit(n - 1);
+  const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)), se = sd / Math.sqrt(n), t = tOf(n - 1);
   return { n, mean, sd, lo: mean - t * se, hi: mean + t * se, p: se ? tP(mean / se, n - 1) : mean ? 0 : 1 };
 }
 /** Two-sided p-value of Student's t through the regularised incomplete beta function. */
 export function tP(t, v) { return beta(v / (v + t * t), v / 2, 0.5); }
-/** Standard normal distribution function. */
-const normal = z => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = Math.exp(-z * z / 2) / 2.5066282746310005 * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - d : d; };
 /** Two-sided exact p-value (Fisher) for a of n against b of m. */
 export function fisherP(a, n, b, m) {
   if (!n || !m) return 1;
@@ -30,13 +28,59 @@ export function binomP(k, n, q) {
   for (let i = 0; i <= n; i++) { const x = l(i); if (x <= at) p += Math.exp(x); }
   return Math.min(1, p);
 }
+const mean = x => x.reduce((a, b) => a + b, 0) / x.length;
+/** t for a two-sided level. */
+export function tOf(v, a = 0.05) { let lo = 0, hi = 2000; for (let i = 0; i < 70; i++) { const m = (lo + hi) / 2; tP(m, v) > a ? lo = m : hi = m; } return lo; }
+/** The standard normal value a two-sided p stands for. */
+export function zOf(p) { const l = Math.log(Math.max(p, 1e-300)); let lo = 0, hi = 40; for (let i = 0; i < 60; i++) { const z = (lo + hi) / 2; lnTail(z) > l ? lo = z : hi = z; } return lo; }
+/** Two-sided p of a standard normal value. */
+export const normalP = z => Math.exp(lnTail(Math.abs(z)));
+function lnTail(z) { const x = z / Math.SQRT2, t = 1 / (1 + 0.5 * x); return Math.log(t) - x * x - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))); }   // log of both tails
+/** The page is looked at again and again while data come in, and an ordinary p then finds a "difference" sooner or later. This one stays
+ *  right however often one looks (a normal mixture over the unknown difference; most sensitive around KEEP hands). */
+export const KEEP = 100;
+export const steady = (p, n) => p == null || !n ? null : Math.min(1, Math.sqrt(1 + n / KEEP) * Math.exp(-(zOf(p) ** 2) / 2 * n / (n + KEEP)));
+/** How many standard errors the matching 95% range is wide, to each side. */
+export const wide = n => Math.sqrt((n + KEEP) / n * (2 * Math.log(20) + Math.log(1 + n / KEEP)));
+const holm = (list, key, out) => { let top = 0; const t = list.filter(x => x[key] != null).sort((a, b) => a[key] - b[key]); t.forEach((x, i) => { x[out] = top = Math.max(top, Math.min(1, x[key] * (t.length - i))); }); };
+/** With many comparisons some look special by chance, so p is corrected for all in the list (Holm). n: the hands behind it. near: a difference
+ *  too small to matter. level: 'sure' (holds however often one looks), 'hint', 'same' (the whole range is smaller than near), 'open', or 'few'. */
+export function judge(list, n) {
+  for (const x of list) x.look = steady(x.p, n);
+  holm(list, 'p', 'adj'); holm(list, 'look', 'firm');
+  for (const x of list) x.level = x.p == null ? 'few' : x.firm < 0.05 ? 'sure' : x.near && x.lo > -x.near && x.hi < x.near ? 'same' : x.p < 0.05 ? 'hint' : 'open';
+  return list;
+}
+/** Hands needed to see a difference of d, four times out of five, if the error keeps shrinking as it does. */
+export const need = (se, n, d, tests = 1) => se > 0 && d > 0 ? n * ((zOf(0.05 / tests) + 0.8416) * se / d) ** 2 : null;
+/** rows: [cluster, a, b, c, d]. a/b against c/d (without c, d: against 0), with the error from leaving out one cluster at a time. */
+export function gap(rows) {
+  const by = new Map(), T = [0, 0, 0, 0], two = rows[0]?.length > 3; let n2 = 0, n = 0;
+  for (const [c, ...x] of rows) { let g = by.get(c); if (!g) by.set(c, g = [0, 0, 0, 0]); for (let i = 0; i < x.length; i++) { g[i] += +x[i]; T[i] += +x[i]; } }
+  const f = (a, b, c, d) => a / b - (two ? c / d : 0), out = { me: T[1] ? T[0] / T[1] : null, ai: two && T[3] ? T[2] / T[3] : null, n: T[1], m: T[3], got: T[0], its: T[2], diff: null, se: null };
+  if (!T[1] || two && !T[3]) return out;
+  out.diff = f(...T);
+  const e = []; for (const g of by.values()) { const x = T.map((t, i) => t - g[i]); if (!x[1] || two && !x[3]) return out; e.push(f(...x)); const w = g[1] + g[3]; n += w; n2 += w * w; }
+  const k = e.length, m = mean(e); if (k < 2) return out;
+  out.se = Math.sqrt((k - 1) / k * e.reduce((t, x) => t + (x - m) ** 2, 0));
+  const v = Math.max(1, Math.min(k, n * n / n2) - 1), t = tOf(v); out.lo = out.diff - t * out.se; out.hi = out.diff + t * out.se; out.pv = out.se > 0 ? tP(out.diff / out.se, v) : 1;
+  return out;
+}
+
 /**
  * How far apart players really are, in points per hand (standard deviation of the true edge, centred on "equal").
- * Among 121 players in 38,281 Botzone games it is 5.2 with the sample bots and 2.3 without the weakest quarter.
+ * Among 121 players in 38,281 Botzone games it is 5.2 with the sample bots and 2.3 without the weakest quarter; people are in between.
  */
-const SKILL = 3;
-/** Certainty needed for a verdict; 0.99 because the page is looked at again and again while hands add up. */
-const SURE = 0.99;
+const SKILL = 4;
+/** What to think of a mean with its error, together with what is known beforehand: real edges are small, so a big average over few hands is
+ *  mostly luck. But somebody can be far off, so the tails are heavy (Student's t, 3 degrees of freedom): with enough hands the data decide. */
+export function belief(m, se, v) {
+  const R = Math.max(40, Math.abs(m) + 8 * se), N = 4000, w = new Float64Array(N + 1), x = i => R * (2 * i / N - 1), l = i => -(v + 1) / 2 * Math.log1p(((m - x(i)) / se) ** 2 / v) - 2 * Math.log1p((x(i) / SKILL) ** 2 / 3);
+  let top = -Infinity, W = 0, M = 0, up = 0; for (let i = 0; i <= N; i++) top = Math.max(top, w[i] = l(i));
+  for (let i = 0; i <= N; i++) { w[i] = Math.exp(w[i] - top); W += w[i]; M += w[i] * x(i); if (i > N / 2) up += w[i]; else if (i === N / 2) up += w[i] / 2; }
+  const at = q => { let t = 0; for (let i = 0; i <= N; i++) if ((t += w[i]) >= q * W) return x(i); return R; };
+  return { mean: M / W, lo: at(0.025), hi: at(0.975), p: up / W };
+}
 /**
  * Your edge over a fourth kdens, in points per hand. Four equal players average 0, so your own mean is an estimate.
  * Where a hand was reviewed, kdens' score with the same tiles (its mean over many hands is 0 too) measures the luck of the
@@ -53,16 +97,15 @@ export function edge(hs) {
     for (let i = 0; i < n; i++) { ss += (s[i] - ms) ** 2; sy += (s[i] - ms) * (y[i] - my); }
     const b = ss ? sy / ss : 0, a = my - b * ms, v = n - 2;
     const se = Math.sqrt(y.reduce((t, yi, i) => t + (yi - a - b * s[i]) ** 2, 0) / v * (1 / n + (ss ? ms * ms / ss : 0)));
-    if (!out.se || se < out.se) out = { n, mean: a, se, v, lo: a - tCrit(v) * se, hi: a + tCrit(v) * se, luck: true, saved: 1 - (se / (raw.sd / Math.sqrt(n))) ** 2 };
+    if (!out.se || se < out.se) out = { n, mean: a, se, v, lo: a - tOf(v) * se, hi: a + tOf(v) * se, luck: true, saved: 1 - (se / (raw.sd / Math.sqrt(n))) ** 2 };
   }
   if (!out.se) return { ...out, raw: out.mean, p: null, level: 'none' };
-  // Real edges are small, so a big average over few hands is mostly luck: combine it with what is known beforehand.
-  const t = tCrit(out.v) / 1.96, post = (m, se) => { const k = SKILL ** 2 / (SKILL ** 2 + se * se); return { mean: k * m, sd: Math.sqrt(k) * se }; };
-  const q = post(out.mean, out.se * t), p = normal(q.mean / q.sd), lo = q.mean - 1.96 * q.sd, hi = q.mean + 1.96 * q.sd;
-  const level = out.n < 20 ? 'none' : p >= SURE ? 'you' : p <= 1 - SURE ? 'ai' : lo > -2 && hi < 2 ? 'even' : p >= 0.9 ? 'you?' : p <= 0.1 ? 'ai?' : 'open';
+  // A verdict needs both: the belief, and a test that stays right however often one looks (`steady`).
+  const q = belief(out.mean, out.se, out.v), { p, lo, hi } = q, look = steady(tP(out.mean / out.se, out.v), out.n), far = look < 0.05;
+  const level = out.n < 20 ? 'none' : far && p >= 0.99 ? 'you' : far && p <= 0.01 ? 'ai' : lo > -2 && hi < 2 ? 'even' : p >= 0.9 ? 'you?' : p <= 0.1 ? 'ai?' : 'open';
   // Hands until it would be clear if the estimate is the truth.
   let need = null;
-  for (let n = out.n; n < 40000 && need == null; n = Math.ceil(n * 1.03)) { const z = post(q.mean, out.se * Math.sqrt(out.n / n)); if (Math.abs(z.mean) >= 2.326 * z.sd) need = n; }
+  for (let n = out.n; n < 40000 && need == null; n = Math.ceil(n * 1.03)) if (Math.abs(q.mean) > wide(n) * out.se * Math.sqrt(out.n / n)) need = n;
   return { ...out, raw: out.mean, mean: q.mean, lo, hi, p, level, need };
 }
 
@@ -84,11 +127,6 @@ export function facts(rules, rec) {
   f = [0, 1, 2, 3].map(j => { const p = (rec.seat + j) % 4; return { start: start[p], open: h.packs[p].filter(k => !k.hidden).length, ready: ready[p], turn: h.rivers[p].length }; });
   cache.set(rec.id, f);
   return f;
-}
-function tCrit(v) {
-  let lo = 0, hi = 700;
-  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (tP(m, v) > 0.05) lo = m; else hi = m; }
-  return lo;
 }
 function lgamma(x) {
   const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -0.000005395239384953];
@@ -172,9 +210,9 @@ export function compute(recs) {
     winFan: { me: avg(wins.map(h => h.result.fan)), ai: avg(aiWins.map(h => h.result.fan)) },
     loss: avg(lost.map(h => h.result.fan)), lossAi: avg(hs.filter(h => h.result.type === 'ron' && h.result.from !== h.seat).map(h => h.result.fan)),
     seats: [0, 1, 2, 3].map(s => describe(hs.filter(h => h.seat === s).map(h => h.result.scores[s]))),
-    fans: [...fans].map(([id, [me, ai]]) => ({ id, me, ai, p: fisherP(me, wins.length, ai, aiWins.length) })), wins: wins.length, aiWins: aiWins.length,
+    fans: judge([...fans].map(([id, [me, ai]]) => ({ id, me, ai, p: me + ai >= 10 && wins.length >= 10 ? fisherP(me, wins.length, ai, aiWins.length) : null })), n), wins: wins.length, aiWins: aiWins.length,
     bands: BANDS.map(([a, b], i) => ({ a, b, me: band(wins)[i], ai: band(aiWins)[i] })),
-    edge: edge(hs), share: { win: { ...wilson(wins.length, wins.length + aiWins.length), p: binomP(wins.length, wins.length + aiWins.length, 0.25) }, lose: { ...wilson(lost.length, rons), p: binomP(lost.length, rons, 0.25) } },
+    edge: edge(hs), share: (([win, lose]) => ({ win, lose }))(judge([[wins.length, wins.length + aiWins.length], [lost.length, rons]].map(([k, m]) => ({ ...wilson(k, m), p: m >= 10 ? binomP(k, m, 0.25) : null })), n)),
     duel: { ...D,
       me: an.map(h => me += h.result.scores[h.seat]), ai: an.map(h => sh += h.an.shadow.result.scores[h.seat]) },
     agree: { hands: an.length, n: sums.reduce((a, s) => a + s.n, 0), rate: wilson(sums.reduce((a, s) => a + s.match, 0), sums.reduce((a, s) => a + s.n, 0)),

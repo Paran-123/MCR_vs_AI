@@ -1,7 +1,7 @@
 // The finer comparisons of the statistics page: you against the three kdens at your table.
-import { describe, wilson, facts, tP, binomP } from './stats.js?v=40a198f0';
-import { riskOf, winOf } from './analysis.js?v=40a198f0';
-import { decode, A } from './engine.js?v=40a198f0';
+import { describe, wilson, facts, tP, normalP, gap, judge, need, tOf } from './stats.js?v=8b94e6cd';
+import { riskOf, winOf } from './analysis.js?v=8b94e6cd';
+import { decode, A } from './engine.js?v=8b94e6cd';
 
 const ron = r => r.type === 'ron', lose = (r, s) => ron(r) && r.from === s;
 /** Name, kind (r rate, m mean), which way is good (1, -1, 0 neither), decimals, and [amount, out of] for one seat of one hand. */
@@ -33,39 +33,42 @@ export function compare(rules, hs, runs) {
   hs.forEach((h, i) => facts(rules, h).forEach((f, j) => METRICS.forEach((m, k) => { const [a, b] = m[4](h.result, (h.seat + j) % 4, f); num[k][i * 4 + j] = +a; den[k][i * 4 + j] = b; })));
   runs ??= Math.round(Math.max(1000, Math.min(4000, 3e6 / n)));
   const tot = num.map((x, k) => [x.reduce((a, b) => a + b, 0), den[k].reduce((a, b) => a + b, 0)]);
-  const gap = (k, a, b) => b && tot[k][1] - b ? a / b - (tot[k][0] - a) / (tot[k][1] - b) : null;
+  const step = (k, a, b) => b && tot[k][1] - b ? a / b - (tot[k][0] - a) / (tot[k][1] - b) : null;
   const mine = METRICS.map((_, k) => { let a = 0, b = 0; for (let i = 0; i < n; i++) { a += num[k][i * 4]; b += den[k][i * 4]; } return [a, b]; });
-  const real = mine.map(([a, b], k) => gap(k, a, b)), hit = new Array(K).fill(0);
+  const real = mine.map(([a, b], k) => step(k, a, b)), hit = new Array(K).fill(0), done = new Array(K).fill(0), m1 = new Float64Array(K), m2 = new Float64Array(K);
   let s = 20260601; const pick = new Uint8Array(n);
-  for (let r = 0; r < runs; r++) {
+  const round = (ks, times) => { for (let r = 0; r < times; r++) {
     for (let i = 0; i < n; i++) { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; pick[i] = s >>> 9 & 3; }
-    for (let k = 0; k < K; k++) {
+    for (const k of ks) {
       let a = 0, b = 0; const x = num[k], y = den[k];
       for (let i = 0; i < n; i++) { const q = i * 4 + pick[i]; a += x[q]; b += y[q]; }
-      const g = gap(k, a, b);
+      const g = step(k, a, b);
+      if (g != null) { m1[k] += g; m2[k] += g * g; }
       if (g == null || Math.abs(g) >= Math.abs(real[k]) - 1e-9) hit[k]++;
     }
-  }
+  } for (const k of ks) done[k] += times; };
+  round(METRICS.map((_, k) => k), runs);
+  // Rare ones are counted longer, since a correction for many comparisons needs small numbers to be right.
+  const rare = METRICS.map((_, k) => k).filter(k => hit[k] < 20 && real[k] != null); if (rare.length) round(rare, Math.round(Math.min(60000, 6e7 / n / rare.length)));
+  // Never seen at all: the tail of the same draws, with a fifth taken off the distance because such tails can be heavier than normal.
+  const pOf = k => hit[k] ? (1 + hit[k]) / (1 + done[k]) : Math.min(1 / (1 + done[k]), normalP(0.8 * (real[k] - m1[k] / done[k]) / Math.sqrt(m2[k] / done[k] - (m1[k] / done[k]) ** 2)));
   const out = METRICS.map(([name, kind, good, d], k) => {
-    const [a, b] = mine[k], c = tot[k][0] - a, e = tot[k][1] - b, enough = n >= 20 && b >= 10 && e >= 10;
-    return { name, kind, good, d, me: b ? a / b : null, ai: e ? c / e : null, meN: b, aiN: e, ci: kind === 'r' ? [wilson(a, b), wilson(c, e)] : null, p: enough && real[k] != null ? (1 + hit[k]) / (1 + runs) : null };
+    const [a, b] = mine[k], e = tot[k][1] - b, enough = n >= 20 && b >= 10 && e >= 10, x = num[k], y = den[k], luck = name === '配牌の向聴数';
+    const o = gap(hs.map((_, i) => { const q = i * 4; return [i, x[q], y[q], x[q + 1] + x[q + 2] + x[q + 3], y[q + 1] + y[q + 2] + y[q + 3]]; }));
+    return { name, kind, good, d, luck, ...o, meN: b, aiN: e, near: o.ai ? Math.abs(o.ai) * 0.1 : null, need: enough ? need(o.se, n, Math.abs(o.ai) * 0.1) : null, p: enough && real[k] != null && !luck ? pOf(k) : null };   // the deal is luck, so it is not one of the findings
   });
-  // Holm: with this many comparisons some look special by chance. The deal is luck, so it is not one of the findings.
-  const test = out.filter(x => x.p != null && x.name !== '配牌の向聴数').sort((x, y) => x.p - y.p);
-  let top = 0;
-  test.forEach((x, i) => { top = Math.max(top, Math.min(1, x.p * (test.length - i))); x.sure = top < 0.05; x.hint = !x.sure && x.p < 0.05; });
-  return out;
+  return judge(out, n);
 }
 
 /** Where points come from, per hand. The rows add up to the average score, for you and for kdens. */
 export const FLOW = ['ツモ和了', 'ロン和了', '放銃', 'ほかの人のツモ', 'ほかの人どうしのロン'];
 export function flow(hs) {
   const kind = (r, s) => r.type === 'draw' ? -1 : r.winner === s ? +ron(r) : !ron(r) ? 3 : r.from === s ? 2 : 4, n = hs.length;
-  return FLOW.map((name, k) => {
-    let me = 0, ai = 0, a = 0, b = 0;
-    const d = hs.map(h => { let x = 0; for (let j = 0; j < 4; j++) { const s = (h.seat + j) % 4; if (kind(h.result, s) !== k) continue; const v = h.result.scores[s]; if (j) { ai += v; b++; x -= v / 3; } else { me += v; a++; x += v; } } return x; });
-    return { name, me: me / n, ai: ai / n / 3, meRate: a / n, aiRate: b / n / 3, diff: describe(d) };
-  });
+  return judge(FLOW.map((name, k) => {
+    let a = 0, b = 0;
+    const o = gap(hs.map((h, i) => { let x = 0, y = 0; for (let j = 0; j < 4; j++) { const s = (h.seat + j) % 4; if (kind(h.result, s) !== k) continue; const v = h.result.scores[s]; if (j) { y += v; b++; } else { x += v; a++; } } return [i, x, 1, y, 3]; }));
+    return { name, ...o, meRate: a / n, aiRate: b / n / 3, p: n >= 20 && a + b >= 10 && o.se ? o.pv : null };
+  }), n);
 }
 
 /** Chance (in %) of having won, or become ready, by each own turn: [you, kdens]. */
@@ -92,7 +95,8 @@ export function growth(hs) {
   if (luck) { const m = x => x.reduce((a, b) => a + b, 0) / n, my = m(y), ms = m(s); let ss = 0, sy = 0; s.forEach((x, i) => { ss += (x - ms) ** 2; sy += (x - ms) * (y[i] - my); }); v = y.map((x, i) => x - (ss ? sy / ss : 0) * s[i]); }
   const k = Math.min(5, Math.floor(n / 20)), parts = Array.from({ length: k }, (_, i) => { const a = Math.round(i * n / k), b = Math.round((i + 1) * n / k); return { a: a + 1, b, ...describe(v.slice(a, b)) }; });
   const h = n >> 1, A1 = describe(v.slice(0, h)), B1 = describe(v.slice(h)), va = A1.sd ** 2 / A1.n, vb = B1.sd ** 2 / B1.n, se = Math.sqrt(va + vb), d = B1.mean - A1.mean;
-  return { n, luck, parts, diff: d, se, p: se ? tP(d / se, se ** 4 / (va ** 2 / (A1.n - 1) + vb ** 2 / (B1.n - 1))) : 1 };
+  const v1 = se ? se ** 4 / (va ** 2 / (A1.n - 1) + vb ** 2 / (B1.n - 1)) : 1, w = tOf(v1) * se;
+  return { luck, parts, se, lo: d - w, hi: d + w, ...judge([{ n, diff: d, p: se ? tP(d / se, v1) : 1 }], n)[0] };
 }
 
 /** Luck you can put a number on, from reviewed hands. */
@@ -113,23 +117,40 @@ export function luck(hs) {
 
 /** Where you and kdens part: by turn, on calls, on wins, and the single widest gaps. */
 export function choices(hs) {
-  const phase = [['1〜5巡目', 0], ['6〜10巡目', 0], ['11巡目〜', 0]].map(([name]) => ({ name, n: 0, same: 0, far: 0 }));
+  const rows = [], drift = [], calls = [];
+  const phase = [['1〜5巡目', 0], ['6〜10巡目', 0], ['11巡目〜', 0]].map(([name]) => ({ name, n: 0, same: 0, far: 0, by: [] }));
   const call = { n: 0, me: 0, ai: 0, less: 0, more: 0 }, win = { n: 0, missed: 0 }, gaps = [], kind = a => { const k = decode(a).k; return k === 'chi' || k === 'peng' || k === 'gang' ? 'call' : k; };
   for (const h of hs) {
-    let turn = 0;
+    let turn = 0, sm = 0, ex = 0, all = 0; const ph = [[0, 0], [0, 0], [0, 0]], cl = [0, 0];
     if (h.an) for (const x of h.an.d) {
       const best = x.t[0][0], k = kind(best), m = kind(x.a), same = x.a === best;
       if (k === 'hu') { win.n++; if (m !== 'hu') win.missed++; }
       if (x.w || x.o || (k !== 'pass' && k !== 'call' && m !== 'pass' && m !== 'call' && !x.t.some(([a]) => a === 0))) {
-        const g = phase[turn < 5 ? 0 : turn < 10 ? 1 : 2]; turn++;
+        const gi = turn < 5 ? 0 : turn < 10 ? 1 : 2, g = phase[gi]; turn++; ph[gi][0] += same; ph[gi][1]++;
         g.n++; if (same) g.same++; if (x.p < x.t[0][1] * 0.1) g.far++;
       } else if (k !== 'hu' && m !== 'hu') {
         const a = m === 'call', b = k === 'call';
-        call.n++; if (a) call.me++; if (b) call.ai++; if (b && !a) call.less++; if (a && !b) call.more++;
+        call.n++; if (a) call.me++; if (b) call.ai++; if (b && !a) { call.less++; cl[0]--; } if (a && !b) { call.more++; cl[0]++; } cl[1]++;
       }
+      sm += same; ex += x.t[0][1]; all++;
       if (!same) gaps.push({ h, x, w: x.t[0][1] - x.p });
     }
+    if (all) { rows.push([sm, all]); drift.push((sm - ex) / all); phase.forEach((g, i) => g.by.push(ph[i])); if (cl[1]) calls.push(cl); }
   }
-  call.p = binomP(call.less, call.less + call.more, 0.5);
-  return { phase, call, win, gaps: gaps.sort((a, b) => b.w - a.w).slice(0, 5) };
+  // Decisions of one hand go together, so every range here counts hands, not decisions.
+  const span = l => { const o = gap(l.map((x, i) => [i, ...x])); return { r: o.me, lo: o.se ? Math.max(0, o.lo) : null, hi: o.se ? Math.min(1, o.hi) : null }; };
+  for (const g of phase) Object.assign(g, span(g.by.filter(x => x[1])));
+  const c = gap(calls.map((x, i) => [i, ...x])); call.p = call.less + call.more >= 6 && c.se ? c.pv : null; judge([call], rows.length);
+  // Agreement against what the difficulty predicts, earlier against later half.
+  let trend = null; if (drift.length >= 40) { const h = drift.length >> 1, g = gap(drift.map((v, i) => i < h ? [i, 0, 0, v, 1] : [i, v, 1, 0, 0])); trend = judge([{ ...g, p: g.pv }], drift.length)[0]; }
+  return { phase, call, win, all: span(rows), trend, gaps: gaps.sort((a, b) => b.w - a.w).slice(0, 5) };
+}
+
+/** Does your own wind matter? Seats reshuffled among your hands. */
+export function seats(hs) {
+  const y = hs.map(h => h.result.scores[h.seat]), g = hs.map(h => h.seat), m = y.reduce((a, b) => a + b, 0) / y.length, c = [0, 0, 0, 0]; for (const i of g) c[i]++;
+  if (Math.min(...c) < 5) return null;
+  const f = () => { const t = [0, 0, 0, 0]; for (let i = 0; i < y.length; i++) t[g[i]] += y[i] - m; return t.reduce((a, v, i) => a + v * v / c[i], 0); }, real = f(); let hit = 0, s = 99, u = 0;
+  for (; u < 1000 || !hit && u < 20000; u++) { for (let i = g.length - 1; i > 0; i--) { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; const j = (s >>> 0) % (i + 1), t = g[i]; g[i] = g[j]; g[j] = t; } if (f() >= real - 1e-9) hit++; }
+  return judge([{ p: (1 + hit) / (1 + u) }], hs.length)[0];
 }

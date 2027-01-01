@@ -1,8 +1,8 @@
 // Strong and weak situations: where a player's choices fall behind kdens more, or less, than in the rest of their play.
-import { A, decode, replay } from './engine.js?v=40a198f0';
-import { scoreOf, choiceOf, riskOf, unseen } from './analysis.js?v=40a198f0';
-import { distances, AIMS } from './yaku.js?v=40a198f0';
-import { tP } from './stats.js?v=40a198f0';
+import { A, decode, replay } from './engine.js?v=8b94e6cd';
+import { scoreOf, choiceOf, riskOf, unseen } from './analysis.js?v=8b94e6cd';
+import { distances, AIMS } from './yaku.js?v=8b94e6cd';
+import { tP, gap, judge, steady } from './stats.js?v=8b94e6cd';
 
 /** Ways to divide discards (0) and decisions on other players' tiles (1). Every decision is in one group of each division, or in none. */
 export const SPLITS = [
@@ -117,7 +117,7 @@ export function spots(rules, rec) {
       if (chi !== peng) set.push([6, +peng]);
       set.push([7, third(turn)], [8, n <= 1 ? 0 : n === 2 ? 1 : 2], [9, +(melds > 0)]);
     }
-    out.push({ k: k0, kind: own ? 0 : 1, same: act === best, top: sure, act, best, p: x[x.indexOf(act, 4) + 1], loss, diff: act === best ? null : marks(rules, h, me, x), groups: set.map(([s, g]) => first[s] + g) });
+    out.push({ k: k0, turn, kind: own ? 0 : 1, same: act === best, top: sure, act, best, p: x[x.indexOf(act, 4) + 1], loss, diff: act === best ? null : marks(rules, h, me, x), groups: set.map(([s, g]) => first[s] + g) });
   });
   cache.set(id, out);
   return out;
@@ -173,9 +173,7 @@ export function situations(rules, hs, cluster = h => h, rowsOf = h => spots(rule
       if (o.hands >= 15 && n >= 30 && R.length - n >= 30) { o.p = tP(z, Math.max(5, all.size - 1)); o.z = z; }
     });
   }
-  const test = out.filter(o => o.p != null).sort((a, b) => a.p - b.p);
-  let top = 0;
-  test.forEach((o, i) => { top = Math.max(top, Math.min(1, o.p * (test.length - i))); o.adj = top; o.sure = top < 0.05; o.hint = !o.sure && o.p < 0.05; });
+  judge(out, hs.length); for (const o of out) { o.sure = o.level === 'sure'; o.hint = o.level === 'hint'; }
   return out;
 }
 
@@ -228,19 +226,30 @@ export function habits(rules, hs, cluster = h => h, rowsOf = h => spots(rules, h
       return { o, U, p: seen >= 15 && V ? tP(U / Math.sqrt(V), groups - 1) : null };
     });
   };
+  // certain: after correcting for all habits, and however often one looks
+  const firm = o => { o.sure = steady(o.p, hs.length) * all < 0.05; o.hint = !o.sure && o.p < 0.05; };
   const all = q.filter(o => o.claim || o.more + o.less >= 10).length;
   for (const o of q) if (o.claim) {
     let V = 0; for (const u of o.by.values()) V += u * u;
     o.dir = o.sum >= 0 ? 1 : -1;
-    if (o.by.size >= 12 && V) { o.p = tP(o.sum / Math.sqrt(V), o.by.size - 1); o.sure = o.p * all < 0.05; o.hint = !o.sure && o.p < 0.05; }
+    if (o.by.size >= 12 && V) { o.p = tP(o.sum / Math.sqrt(V), o.by.size - 1); firm(o); }
   } else o.dir = o.more >= o.less ? 1 : -1;
   if (groups >= 12) for (let hints = 0; chosen.length < 8;) {
     const t = test().filter(x => x.p != null && x.o.more + x.o.less >= 10).sort((a, b) => a.p - b.p);
     for (const x of t) { x.o.p = x.p; x.o.dir = x.U >= 0 ? 1 : -1; }
     const x = t[0]; if (!x || x.p >= 0.05) break;
-    if (x.p * all < 0.05 && !hints) x.o.sure = true; else if (hints++ < 3) x.o.hint = true; else break;
+    if (x.p * all < 0.05 && !hints) firm(x.o); else if (hints++ < 3) x.o.hint = true; else break;
     chosen.push(x.o.i);
   }
+  // Only what the plain counts show as well: a habit that appears through the correction alone could not be explained to anybody.
+  for (const o of q) if (o.dir > 0 ? o.more <= o.less : o.less <= o.more) o.sure = o.hint = false;
   for (const o of q) { o.text = o.fan ? null : HABITS[o.i][o.dir > 0 ? 'more' : 'less']; o.cases = pick(o.list[o.dir > 0 ? 0 : 1]); delete o.list; delete o.by; }
   return { n, list: q };
+}
+/** What differing from kdens costs, in expected points a hand by the app's own estimates. Kinds and moments are parts of the same total. */
+export function cost(rules, an, of) {
+  const parts = [['打牌', r => !r.kind], ['鳴きの判断', r => r.kind], ['序盤(1〜5巡目)', (r, t) => t < 5], ['中盤(6〜10巡目)', (r, t) => t >= 5 && t < 10], ['終盤(11巡目〜)', (r, t) => t >= 10]], R = [], big = []; let all = 0, est = 0;
+  for (const h of an) { const x = parts.map(() => 0); let s = 0, seen = false; for (const r of spots(rules, h)) { if (r.same) { seen = true; continue; } all++; if (r.loss == null) continue; est++; seen = true; s += r.loss; parts.forEach(([, f], i) => { if (f(r, r.turn)) x[i] += r.loss; }); big.push({ h, r }); } if (seen) R.push([of(h), s, x]); }
+  const g = f => { const o = gap(R.map(x => [x[0], f(x), 1])); return { ...o, p: R.length >= 20 && o.se > 0 ? o.pv : null }; };
+  return { n: R.length, all, est, total: judge([g(x => x[1])], an.length)[0], list: judge(parts.map(([name], i) => ({ name, ...g(x => x[2][i]) })), an.length), big: big.sort((a, b) => b.r.loss - a.r.loss).slice(0, 15) };
 }
