@@ -12,3 +12,4 @@ svg{display:block;width:100%;height:190px;touch-action:pan-y}svg text{fill:var(-
 .scroll{overflow-x:auto;margin:0 0 12px}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}th{color:var(--soft);font-weight:600}th:first-child,td:first-child{text-align:left;min-width:6em}td b{color:#ffd9a0}th,td:not(:first-child){white-space:nowrap}
 .terms{max-width:680px}.terms a{color:#ffd9a0}.terms li{margin:4px 0}
 .head .soft{margin:0}
+.terms h3{font-size:16px;margin:20px 0 6px}

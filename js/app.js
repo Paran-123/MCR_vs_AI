@@ -1,15 +1,15 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=d7d29f7c';
-import { AI, Risk } from './ai.js?v=d7d29f7c';
-import { Store } from './store.js?v=d7d29f7c';
-import { Calls } from './calls.js?v=d7d29f7c';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=d7d29f7c';
-import { compute, matches, describe, wilson } from './stats.js?v=d7d29f7c';
-import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=d7d29f7c';
-import { AIMS, MEANS } from './yaku.js?v=d7d29f7c';
-import { Collect } from './collect.js?v=d7d29f7c';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=d7d29f7c';
-import { REF } from './ref.js?v=d7d29f7c';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=d7d29f7c';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=66e43771';
+import { AI, Risk } from './ai.js?v=66e43771';
+import { Store } from './store.js?v=66e43771';
+import { Calls } from './calls.js?v=66e43771';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=66e43771';
+import { compute, matches, describe, wilson } from './stats.js?v=66e43771';
+import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=66e43771';
+import { AIMS, MEANS } from './yaku.js?v=66e43771';
+import { Collect } from './collect.js?v=66e43771';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=66e43771';
+import { REF } from './ref.js?v=66e43771';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=66e43771';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,7 +34,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = 'd7d29f7c';   // set by tools/build_site.sh
+const VERSION = '66e43771';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -412,7 +412,7 @@ function outcome(r) {
 const day = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 function records() {
   const ms = matches(store.list()), todo = store.list().filter(r => !reviewed(r)).length;
-  app.innerHTML = `<div class="page"><h1>牌譜</h1>
+  app.innerHTML = `<div class="page"><h1>牌譜</h1>${local()}
     ${todo ? `<div class="row between"><span class="soft">未検討 ${todo}局</span><button data-do="allreview" ${analysing.size ? 'disabled' : ''}>${analysing.size ? '検討中…' : 'まとめて検討'}</button></div>` : ''}
     ${ms.length ? '' : '<p class="soft">対局すると、1局ごとに牌譜が自動で保存されます。</p>'}
     ${ms.slice(0, shown).map(m => `<div class="match"><div class="row between small"><span class="soft">${day(m.at)}・${LEN[m.len] ?? ''}${m.done || m.len === 1 ? '' : '(途中)'}</span>${m.len > 1 ? `<span class="num">${m.done ? m.rank + '位 ' : ''}<span class="${cls(m.total[0])}">${sign(m.total[0])}</span></span>` : ''}</div>
@@ -646,7 +646,7 @@ function choiceSection(recs, s) {
 function stats() {
   let recs = store.list().sort((a, b) => a.at - b.at);
   if (range !== 'all') recs = recs.slice(-range);
-  if (!recs.length) { app.innerHTML = '<div class="page"><h1>成績</h1><p class="soft">まだ記録がありません。対局すると、累計の収支・和了率・放銃率と、その統計的な確かさがここに出ます。</p><button class="pri" data-tab="home">対局へ</button></div>'; return; }
+  if (!recs.length) { app.innerHTML = '<div class="page"><h1>成績</h1>' + local() + '<p class="soft">まだ記録がありません。対局すると、累計の収支・和了率・放銃率と、その統計的な確かさがここに出ます。</p><button class="pri" data-tab="home">対局へ</button></div>'; return; }
   const s = compute(recs), D = s.duel, M = s.matches;
   const PARTS = {
     power: () => `${strength(s)}${flowSection(recs)}${luckSection(recs)}${growthSection(recs)}
@@ -670,7 +670,7 @@ function stats() {
   app.innerHTML = `<div class="page"><div class="lead"><div class="row between"><h1>累計 <span class="num ${cls(s.total)}">${sign(s.total)}</span></h1>
       <div class="seg" style="flex:1 1 250px;max-width:320px">${[['all', '全部'], [100, '直近100'], [30, '直近30']].map(([v, n]) => `<button data-range="${v}" aria-pressed="${String(range) === String(v)}">${n}</button>`).join('')}</div></div>
       <p>${s.n}局で1局平均 ${sign(s.score.mean, 1)}点</p>${part === 'power' ? '<svg class="chart" id="c1" role="img"></svg>' : ''}</div>
-    <div class="seg parts" role="group" aria-label="成績の種類">${[['power', '強さ'], ['style', '打ち方'], ['spots', '課題'], ['fans', '役'], ['review', '検討']].map(([v, n]) => `<button data-part="${v}" aria-pressed="${part === v}">${n}</button>`).join('')}</div>
+    ${local()}<div class="seg parts" role="group" aria-label="成績の種類">${[['power', '強さ'], ['style', '打ち方'], ['spots', '課題'], ['fans', '役'], ['review', '検討']].map(([v, n]) => `<button data-part="${v}" aria-pressed="${part === v}">${n}</button>`).join('')}</div>
     ${PARTS[part]()}</div>`;
   stats.draw = part === 'power' ? () => { const a = $('#c1'), b = $('#c2'); if (a) lineChart(a, [{ v: s.curve, c: '#ff9a63', name: '累計' }], '累計点の推移'); if (b) lineChart(b, [{ v: D.me, c: '#e8743b', name: 'あなた' }, { v: D.ai, c: '#3f94e0', name: 'kdens' }], '同じ牌山での累計点の比較'); } : null;
   if (part === 'spots') { const el = $('#spots'); setTimeout(() => { spotsLater(el, recs); }, 30); }
@@ -727,10 +727,12 @@ function trend(t) {
 // ---------- settings / data ----------
 const SHARED = '送るのは、牌山と全員の手順、kdensの検討結果の要約、日時、対局の長さ、席、この端末に付けた無作為の番号です。名前や連絡先は送りません。見るのは作者だけです。';
 const KEPT = '送るのをやめても、この端末の記録を消しても、送った分は作者の手元に残ります。';
+/** For players who do not share: why there are records all the same. */
+const local = () => !collect.on || collect.s.ok && !collect.ask ? '' : `<p class="small soft">${Object.keys(collect.s.sent).length ? '送るのは止めています。新しい記録は、この端末のブラウザの中だけに保存します。' : 'ここに出る記録は、この端末のブラウザの中だけに保存しています。作者には送っていません。'}</p>`;
 /** The first screen: nothing of a hand leaves the device before the player agrees here. It never covers the table. */
 function notice() {
   if (!collect.ask || view === 'table' || view === 'review' || !$('#sheet').hidden) return;
-  sheet(`<h2>はじめに</h2><p>これから打つ対局のデータを、統計の分析のために作者へ自動で送ります。名前や連絡先は含まず、公開もしません。</p><p>送るのは設定でいつでもやめられます。${collect.erases ? '送った分も消せます。' : '<b>送った分は消えません。</b>'}</p><p><a href="terms.html">利用規約とデータの扱い</a></p><div class="btns agree"><button class="${collect.strict ? '' : 'pri'}" data-do="shareyes">同意して始める</button><button data-do="shareno">送らずに遊ぶ</button></div>`);
+  sheet(`<h2>対局データを作者に送ってもよいですか</h2><p>「同意して始める」を押すと、これから打つ対局のデータを、統計の分析のために作者へ自動で送ります。名前や連絡先は含まず、公開もしません。</p><p>送るのは設定でいつでもやめられます。${collect.erases ? '送った分も消せます。' : '<b>送った分は消えません。</b>'}</p><p>「送らずに遊ぶ」でも、<b>対局・牌譜・検討・成績をすべて同じように使えます</b>。記録はこの端末の中だけに保存し、作者には送りません。${collect.strict ? '' : '(訪問者数だけは、だれかを区別せずに数えます)'}</p><p class="small"><a href="terms.html">利用規約とデータの扱い</a></p><div class="btns agree"><button class="${collect.strict ? '' : 'pri'}" data-do="shareyes">同意して始める</button><button data-do="shareno">送らずに遊ぶ</button></div>`);
 }
 function data() {
   const o = (k, n) => `<label class="opt"><span>${n}</span><input type="checkbox" id="cfg-${k}" data-cfg="${k}" ${cfg[k] ? 'checked' : ''}></label>`;
@@ -740,7 +742,7 @@ function data() {
       <label class="opt"><span>進行の速さ</span><select id="cfg-speed">${[[80, '速い'], [200, 'ふつう'], [700, 'ゆっくり']].map(([v, n]) => `<option value="${v}" ${cfg.speed == v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></section>
     <section><h2>記録</h2><p>${store.list().length}局。${cloud}</p>${store.localError ? `<p class="small">端末に保存できません: ${esc(store.localError)}</p>` : ''}
       <div class="btns"><button data-do="export">すべて書き出す</button><button data-do="import">読み込む</button>${store.cloud === 'error' ? '<button data-do="sync">クラウドに再接続</button>' : ''}</div><input type="file" id="file" accept=".json,application/json" hidden></section>
-    ${collect.on ? `<section><h2>作者への対局データの送信</h2><p>${collect.s.ok ? `対局データを送っています(送信済み${Object.keys(collect.s.sent).length}局)。` : '対局データは送っていません。'}</p><p class="small soft">${SHARED}${collect.erases ? '' : KEPT}<a href="terms.html">利用規約とデータの扱い</a></p><div class="btns">${collect.s.ok || collect.erases && collect.s.id ? `<button data-do="shareoff">${collect.erases ? 'やめて、送った分も消す' : '送るのをやめる'}</button>` : '<button data-do="shareyes">これからの対局を送る</button>'}${collect.older ? `<button data-do="shareall">以前の${collect.older}局も送る</button>` : ''}</div></section>` : ''}
+    ${collect.on ? `<section><h2>作者への対局データの送信</h2><p>${collect.s.ok ? `対局データを送っています(送信済み${Object.keys(collect.s.sent).length}局)。` : `${Object.keys(collect.s.sent).length ? `送るのは止めています(前に送った${Object.keys(collect.s.sent).length}局は作者の手元に残っています)。新しい記録は、この端末の中だけに保存します。` : '対局データは送っていません。牌譜や成績は、この端末の中だけに保存した記録から出しています。作者には見えません。'}`}</p><p class="small soft">${SHARED}${collect.erases ? '' : KEPT}<a href="terms.html">利用規約とデータの扱い</a></p><div class="btns">${collect.s.ok || collect.erases && collect.s.id ? `<button data-do="shareoff">${collect.erases ? 'やめて、送った分も消す' : '送るのをやめる'}</button>` : '<button data-do="shareyes">これからの対局を送る</button>'}${collect.older ? `<button data-do="shareall">以前の${collect.older}局も送る</button>` : ''}</div></section>` : ''}
     <section><h2>リセット</h2><div class="btns"><button data-do="reset">牌譜と成績をすべて消す</button><button data-do="resetcfg">設定を初期状態に戻す</button></div></section>
     <section><h2>AI</h2><div class="aistat">${aiStatus()}</div>
       <p class="small soft">kdens3は、IJCAI 2026麻雀AI大会に出場した3モデルの平均で打つAIです(<a href="https://huggingface.co/Dannibal/ijcai-mahjong-ckpts-2026">公開モデル</a>、MIT)。軽量化せず、そのままこの端末で動かしています。算番は<a href="https://github.com/ailab-pku/PyMahjongGB">PyMahjongGB</a>と同じ計算部品です。</p>
@@ -808,7 +810,7 @@ const DO = {
   resetcfgyes() { for (const k in cfg) delete cfg[k]; Object.assign(cfg, DEFAULTS); ls.set('cfg', null); makeSheet(cfg.numbers); go('data'); toast('設定を戻しました'); },
   shareyes() { closeSheet(); collect.answer(true); collect.visit(); toast('ありがとうございます'); if (view === 'data') data(); },
   shareall() { collect.answer(true, true).then(() => { if (view === 'data') data(); }); toast('ありがとうございます'); if (view === 'data') data(); },
-  async shareno() { if (Object.keys(collect.s.sent).length) return DO.shareoff(); closeSheet(); collect.answer(false); toast('対局データは送りません'); if (view === 'data') data(); },
+  async shareno() { if (Object.keys(collect.s.sent).length) return DO.shareoff(); closeSheet(); collect.answer(false); toast('対局データは送りません。記録はこの端末の中だけです'); if (view === 'data') data(); },
   async shareoff() { const all = collect.erases; try { await collect.stop(); toast(all ? '送信をやめ、送った分を消しました' : '送信をやめました'); } catch { toast('送信はやめました。送った分はまだ消せていません。通信できるときにもう一度押してください'); } closeSheet(); if (view === 'data') data(); },
   help: fanTable, close: closeSheet,
   back() { const b = R.back; R = null; if (b === 'table' && T) { go('table'); resultSheet(); } else go(b === 'stats' ? b : 'records'); },
