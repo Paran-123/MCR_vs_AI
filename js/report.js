@@ -1,11 +1,11 @@
 // What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
 // Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
-import { Hand, unpackWalls } from './engine.js?v=61afb5eb';
-import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=61afb5eb';
-import { FAN_JP, FAN_PT } from './tiles.js?v=61afb5eb';
-import { METRICS, FLOW, pace } from './deep.js?v=61afb5eb';
-import { TILT } from './analysis.js?v=61afb5eb';
-import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=61afb5eb';
+import { Hand, unpackWalls } from './engine.js?v=fff3ce38';
+import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=fff3ce38';
+import { FAN_JP, FAN_PT } from './tiles.js?v=fff3ce38';
+import { METRICS, FLOW, pace, byWaits } from './deep.js?v=fff3ce38';
+import { TILT } from './analysis.js?v=fff3ce38';
+import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=fff3ce38';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */
@@ -308,7 +308,7 @@ export function style(rules, hs) {
     return { name, kind, good, d, ...o, near: o.ai ? Math.abs(o.ai) * 0.1 : null, need: ok ? need(o.se, hs.length, Math.abs(o.ai) * 0.1) : null, p: ok && name !== '配牌の向聴数' ? o.pv : null, luck: name === '配牌の向聴数' };
   });
   const c = pace(rules, hs, 'ready'), w = pace(rules, hs, 'win');
-  return { U, list: judge(list, hs.length), ready: c, win: w };
+  return { U, list: judge(list, hs.length), ready: c, win: w, waits: byWaits(rules, hs, U.of) };
 }
 /** Fans of wins, as shares of the players' wins and of kdens' wins. */
 export function fans(hs) {

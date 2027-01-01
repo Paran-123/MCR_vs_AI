@@ -1,10 +1,10 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=61afb5eb';
-import { spots } from './situ.js?v=61afb5eb';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=61afb5eb';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText } from './view.js?v=61afb5eb';
-import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=61afb5eb';
+import { decode, replay } from './engine.js?v=fff3ce38';
+import { spots } from './situ.js?v=fff3ce38';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=fff3ce38';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts } from './view.js?v=fff3ce38';
+import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=fff3ce38';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -178,7 +178,8 @@ export const pages = {
     const S = V.style; if (!S) return WAIT; if (!V.hs.length) return NONE; const t = top2(S.list), W = V.who || 'プレイヤー', P = (id, label, a) => { const x = Array.from({ length: 20 }, (_, i) => i + 1); return legend(W, 'kdens') + fig(id, label, e => lines(e, { x, me: [...a[0]].slice(1), ai: [...a[1]].slice(1), unit: '%', marks: [1, 5, 10, 15, 20], start: 9, say: i => `${i + 1}巡目まで: ${W} ${a[0][i + 1].toFixed(1)}%、kdens ${a[1][i + 1].toFixed(1)}%` })); };
     return few(S.U, V.who) + sec('kdensとの違い', t.length ? '' : 'kdensとの違いは、まだ見つかっていません。', (t.length ? `<ul>${t.map(x => `<li>${says(x)}</li>`).join('')}</ul>` : '') + sorted(S.list.map(x => styleRow(x, 'kdens')), l => forest(l, 0, '%')) + small(`グラフは、kdensより何%多いか・少ないかです。${BAND}`), styleTable(S.list, W, 'kdens') + small(`同じ卓のkdens 3人と比べています。誤差は${S.U.many ? '人ごと' : '局ごと'}にまとめています。`))
       + (V.who ? sec('ほかのプレイヤーとの違い', '', V.versus ? V.rest.length ? styleRows(V.versus, 'ほか') : small('ほかの人のデータがまだありません。') : WAIT, V.versus ? styleTable(V.versus.map(x => ({ ...x, need: null })), W, 'ほかの人') : '') : '')
-      + sec('聴牌までの速さ', 'その巡目までに聴牌した局の割合です。', P('fr', '聴牌までの速さ', S.ready)) + sec('和了までの速さ', 'その巡目までに和了した局の割合です。', P('fw', '和了までの速さ', S.win));
+      + sec('聴牌までの速さ', 'その巡目までに聴牌した局の割合です。', P('fr', '聴牌までの速さ', S.ready)) + sec('和了までの速さ', 'その巡目までに和了した局の割合です。', P('fw', '和了までの速さ', S.win))
+      + (([say, body, more]) => sec('待ち枚数と和了率', say, body, more))(waitParts(S.waits, W));
   },
   fans(V) {
     const F = V.fans, W = V.who || 'プレイヤー'; if (!F) return WAIT; if (!F.W && !F.V) return NONE; const t = top2(F.list), big = F.list.filter(x => x.pt >= 6), low = F.list.filter(x => x.pt < 6), cut = l => bars(l.slice(0, 12).map(fanRow), W) + (l.length > 12 ? `<details><summary>残りの役(${l.length - 12})</summary>${bars(l.slice(12).map(fanRow), W)}</details>` : '');

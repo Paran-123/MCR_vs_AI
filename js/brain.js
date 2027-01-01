@@ -1,9 +1,10 @@
 // Works out the owner's figures away from the page (a module worker), so that the page never stalls. The page asks for what it shows; that comes first.
 // What was found per hand (slow) is kept in this browser until signing out, so a later visit only works on new hands.
-import { Rules } from './engine.js?v=61afb5eb';
-import { cache, spots } from './situ.js?v=61afb5eb';
-import { factCache, facts } from './stats.js?v=61afb5eb';
-import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, table, places, why, splits, chances, versusAI } from './report.js?v=61afb5eb';
+import { Rules } from './engine.js?v=fff3ce38';
+import { cache, spots } from './situ.js?v=fff3ce38';
+import { factCache, facts, setModels } from './stats.js?v=fff3ce38';
+import { Models } from './models.js?v=fff3ce38';
+import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, table, places, why, splits, chances, versusAI } from './report.js?v=fff3ce38';
 
 const VER = new URL(import.meta.url).search || 'dev', DAY = 864e5, pause = () => new Promise(r => setTimeout(r)), rows = new Map();
 let rules = null, all = null, names = null, run = 0, kept = new Map(), picked = new Map(), saved = -1, busy = Promise.resolve();
@@ -16,7 +17,8 @@ async function remember() {
   const n = cache.size + factCache.size; if (n === saved) return; saved = n;
   try { const d = await db(), t = d.transaction('rows', 'readwrite'); t.objectStore('rows').put({ ver: VER, rows: [...cache], facts: [...factCache] }, 'all'); await new Promise(r => { t.oncomplete = t.onerror = t.onabort = r; }); d.close(); } catch { /* only slower */ }
 }
-const start = (async () => { [rules] = await Promise.all([fetch(new URL('../mcr.wasm', import.meta.url)).then(r => r.arrayBuffer()).then(b => Rules.load(b)), recall()]); setRules(rules); })();
+const get = u => fetch(new URL(u, import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)));
+const start = (async () => { [rules] = await Promise.all([fetch(new URL('../mcr.wasm', import.meta.url)).then(r => r.arrayBuffer()).then(b => Rules.load(b)), recall(), get('../estimates.bin?v=2').then(b => setModels(new Models(b))).catch(() => {})]); setRules(rules); })();
 
 /** f over the hands in slices: new questions get in between, and the page hears how far it is. */
 async function each(l, f, c) { let t = performance.now(); for (let i = 0; i < l.length; i++) { f(l[i]); if (performance.now() - t > 80) { c.tell(i / l.length); await pause(); c.stop(); t = performance.now(); } } }

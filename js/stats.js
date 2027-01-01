@@ -1,6 +1,8 @@
 // Pure statistics over saved hands. A hand record's scores are indexed by seat wind; rec.seat is the player.
-import { summary } from './analysis.js?v=61afb5eb';
-import { replay } from './engine.js?v=61afb5eb';
+import { summary } from './analysis.js?v=fff3ce38';
+import { wins8 } from './outlook.js?v=fff3ce38';
+import { features } from './calls.js?v=fff3ce38';
+import { replay } from './engine.js?v=fff3ce38';
 
 export function describe(xs) {
   const n = xs.length;
@@ -112,21 +114,29 @@ export function edge(hs) {
 }
 
 export const factCache = new Map();
-/** Per relative seat: shanten of the dealt hand, open melds, first ready turn and the last turn, counted in own discards. */
+let models = null;
+/** The networks of models.js, for the copies expected in the walls. To be given before the first facts(). */
+export const setModels = m => { models = m; };
+/** Per relative seat: shanten of the dealt hand, open melds, first ready turn and the last turn, counted in own discards. wait: the first time the
+ *  hand is ready to win with 8 fan, [turn, unseen copies, copies expected in the walls or null, copies really there, kinds], or null. */
 export function facts(rules, rec) {
   let f = factCache.get(rec.id);
   if (f) return f;
-  const ready = [null, null, null, null];
+  const ready = [null, null, null, null], wait = [null, null, null, null];
   let start;
   const h = replay(rules, rec, (h, c) => {
     start ??= h.hands.map((x, q) => rules.shanten(q === h.turn ? x.slice(0, -1) : x).n);
     if (h.phase !== 'self') return;
     const p = h.turn, a = c[p];
-    if (ready[p] != null || a < 2 || a >= 36) return;
+    if (wait[p] || a < 2 || a >= 36) return;
     const hand = h.hands[p].slice(); hand.splice(hand.indexOf(a - 2), 1);
-    if (rules.shanten(hand).n === 0) ready[p] = h.rivers[p].length + 1;
+    if (!rules.waits(hand)) return;
+    ready[p] ??= h.rivers[p].length + 1;
+    const w = wins8(rules, h, p, hand); if (!w.length) return;
+    const ts = w.map(x => x[0]), wall = h.walls.flat(), held = h.hands.reduce((s, x, i) => s + (i === p ? 0 : x.length), 0), q = models?.inWalls(features(h, p, ts), wall.length, held);
+    wait[p] = [h.rivers[p].length + 1, w.reduce((s, x) => s + x[1], 0), q ? w.reduce((s, x, i) => s + x[1] * q[i], 0) : null, wall.filter(x => ts.includes(x)).length, ts.length];
   });
-  f = [0, 1, 2, 3].map(j => { const p = (rec.seat + j) % 4; return { start: start[p], open: h.packs[p].filter(k => !k.hidden).length, ready: ready[p], turn: h.rivers[p].length }; });
+  f = [0, 1, 2, 3].map(j => { const p = (rec.seat + j) % 4; return { start: start[p], open: h.packs[p].filter(k => !k.hidden).length, ready: ready[p], wait: wait[p], turn: h.rivers[p].length }; });
   factCache.set(rec.id, f);
   return f;
 }

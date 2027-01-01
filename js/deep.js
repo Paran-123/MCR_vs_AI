@@ -1,7 +1,8 @@
 // The finer comparisons of the statistics page: you against the three kdens at your table.
-import { describe, wilson, facts, tP, normalP, gap, judge, need, tOf } from './stats.js?v=61afb5eb';
-import { riskOf, winOf } from './analysis.js?v=61afb5eb';
-import { decode, A } from './engine.js?v=61afb5eb';
+import { describe, wilson, facts, tP, normalP, gap, judge, need, tOf } from './stats.js?v=fff3ce38';
+import { riskOf, winOf } from './analysis.js?v=fff3ce38';
+import { decode, A } from './engine.js?v=fff3ce38';
+import { WAITS } from './ref.js?v=fff3ce38';
 
 const ron = r => r.type === 'ron', lose = (r, s) => ron(r) && r.from === s;
 /** Name, kind (r rate, m mean), which way is good (1, -1, 0 neither), decimals, and [amount, out of] for one seat of one hand. */
@@ -13,7 +14,8 @@ export const METRICS = [
   ['平均放銃番数', 'm', -1, 1, (r, s) => lose(r, s) ? [r.fan, 1] : [0, 0]],
   ['聴牌した局', 'r', 1, 1, (r, s, f) => [f.ready != null, 1]],
   ['聴牌の巡目', 'm', -1, 1, (r, s, f) => f.ready != null ? [f.ready, 1] : [0, 0]],
-  ['聴牌から和了まで届いた率', 'r', 1, 1, (r, s, f) => f.ready != null ? [r.winner === s, 1] : [0, 0]],
+  ['8番の聴牌の待ち枚数', 'm', 1, 2, (r, s, f) => f.wait ? [f.wait[1], 1] : [0, 0]],
+  ['8番の聴牌からの和了率', 'r', 1, 1, (r, s, f) => f.wait ? [r.winner === s, 1] : [0, 0]],
   ['聴牌前の放銃率', 'r', -1, 1, (r, s, f) => f.ready == null ? [lose(r, s), 1] : [0, 0]],
   ['聴牌後の放銃率', 'r', -1, 1, (r, s, f) => f.ready != null ? [lose(r, s), 1] : [0, 0]],
   ['和了の巡目', 'm', 0, 1, (r, s, f) => r.winner === s ? [f.turn + 1, 1] : [0, 0]],
@@ -84,6 +86,27 @@ export function groups(rules, hs, names, of) {
   for (const h of hs) facts(rules, h).forEach((f, j) => { const s = (h.seat + j) % 4; g[of(f)][j ? 'ai' : 'me'].push([h.result.winner === s, h.result.scores[s], lose(h.result, s)]); });
   const sum = (x, all) => ({ n: x.length, share: x.length / all, win: wilson(x.filter(y => y[0]).length, x.length), lose: wilson(x.filter(y => y[2]).length, x.length), score: describe(x.map(y => y[1])) });
   return g.map(x => ({ name: x.name, me: sum(x.me, hs.length), ai: sum(x.ai, hs.length * 3) }));
+}
+
+export const BY_WAITS = ['1〜2枚', '3枚', '4枚', '5〜6枚', '7枚以上'], BY_WALLS = ['0.9枚以下', '1.0〜1.9枚', '2.0〜2.9枚', '3.0〜3.9枚', '4.0枚以上'], BY_TURN = ['〜6巡', '7〜9巡', '10〜12巡', '13巡〜'];
+export const waitAt = n => n < 3 ? 0 : n < 5 ? n - 2 : n < 7 ? 3 : 4, wallAt = e => Math.min(4, Math.floor(e)), turnAt = t => t < 7 ? 0 : t < 10 ? 1 : t < 13 ? 2 : 3;
+/**
+ * Waits and wins: every seat counts once a hand, when it is ready to win with 8 fan for the first time, so a long hand does not count more often.
+ * of: what belongs together for the ranges (the hand, or the person when there are many). A range is never narrower than for independent hands.
+ * hope: the wins that WAITS gives hands with as many copies at the same turn.
+ */
+export function byWaits(rules, hs, of = h => h) {
+  const all = [[], []];
+  for (const h of hs) facts(rules, h).forEach((f, j) => { if (f.wait) all[j ? 1 : 0].push({ of: of(h), w: f.wait, won: +(h.result.winner === (h.seat + j) % 4) }); });
+  const rate = l => {
+    const n = l.length, k = l.reduce((a, x) => a + x.won, 0), r = k / n, by = new Map(); for (const x of l) by.set(x.of, (by.get(x.of) ?? 0) + x.won - r);
+    const g = by.size, v = n * r * (1 - r), wide = v && g > 1 ? Math.max(1, [...by.values()].reduce((a, x) => a + x * x, 0) * g / (g - 1) / v) : 1, c = wilson(k / wide, n / wide);
+    return { n, k, r: n ? r : null, lo: c.lo, hi: c.hi };
+  };
+  const mean = (l, i) => { const x = l.filter(o => o.w[i] != null); return x.length ? x.reduce((a, o) => a + o.w[i], 0) / x.length : null; }, chance = o => { const [n, k] = WAITS.by[waitAt(o.w[1])][turnAt(o.w[0])]; return k / n; };
+  const side = (l, seats) => ({ ...rate(l), share: l.length / seats, turn: mean(l, 0), copies: mean(l, 1), walls: mean(l, 2), real: mean(l, 3), hope: l.reduce((a, o) => a + chance(o), 0), dev: Math.sqrt(l.reduce((a, o) => a + chance(o) * (1 - chance(o)), 0)) });
+  const split = (names, at, ref) => names.map((name, i) => ({ name, me: rate(all[0].filter(o => at(o.w) === i)), ai: rate(all[1].filter(o => at(o.w) === i)), ref: ref[i][1] / ref[i][0] })), known = all.flat().every(o => o.w[2] != null);
+  return { me: side(all[0], hs.length), ai: side(all[1], hs.length * 3), copies: split(BY_WAITS, w => waitAt(w[1]), WAITS.by.map(r => r.reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]))), walls: known ? split(BY_WALLS, w => wallAt(w[2]), WAITS.walled) : null };
 }
 
 /** Are you getting better? Equal stretches of hands, and the difference between the later and the earlier half. */

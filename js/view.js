@@ -1,5 +1,7 @@
 // Pieces that both the player's statistics and the owner's site use, so that the same word and the same picture mean the same thing.
 // Sizes are SVG attributes, because the owner's site forbids style="…".
+import { WAITS } from './ref.js?v=fff3ce38';
+import { BY_WAITS, BY_TURN } from './deep.js?v=fff3ce38';
 export const sg = (x, d = 1) => x == null ? '–' : (+x.toFixed(d) > 0 ? '+' : '') + (+x.toFixed(d) === 0 ? (0).toFixed(d) : x.toFixed(d)).replace('-', '−');
 export const pc = (x, d = 1) => x == null ? '–' : (x * 100).toFixed(d) + '%', num = x => x == null ? '–' : Math.round(x).toLocaleString('ja-JP'), pv = p => p == null ? '–' : p < 0.001 ? '0.001未満' : p.toFixed(3);
 /** What `judge` found, in words. */
@@ -38,3 +40,17 @@ export const costText = C => C.total.me == null ? '' : C.total.level === 'sure' 
 export const styleRows = (l, than) => sorted(l.filter(x => !x.unit).map(x => styleRow(x, than)), q => forest(q, 0, '%')) + (l.some(x => x.unit && x.diff != null) ? '<h3>点数</h3>' + forest(l.filter(x => x.unit).map(x => ({ name: x.name, level: x.level, est: x.diff, lo: x.lo, hi: x.hi, text: `${val(x, x.me)}<small>${than} ${val(x, x.ai)}</small>` })), 1, '点') : '');
 /** Needed hands, rounded to what such an estimate is worth. */
 export const round = n => { const p = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return Math.ceil(n / p) * p; };
+
+/** What `byWaits` of deep.js found: [the sentence, the charts, the tables]. */
+export function waitParts(w, me) {
+  const few = x => x == null ? '–' : x.toFixed(1), A = w.me, B = w.ai, f0 = x => pc(x, 0), side = (x, who) => `${who}は平均<b>${few(x.copies)}枚</b>待ち${x.walls == null ? '' : `(山に残る予想は${few(x.walls)}枚)`}で、<b>${f0(x.r)}</b>を和了`;
+  const say = !A.n && !B.n ? '8番以上で和了できる聴牌が、まだありません。' : [[A, me], [B, 'kdens']].filter(x => x[0].n).map(x => side(...x)).join('、') + 'しています。';
+  const cell = x => x.n ? `${f0(x.r)}<small>${x.n}回中${x.k}回</small><small>${f0(x.lo)}〜${f0(x.hi)}</small>` : '–';
+  const graph = l => bars(l.map(x => ({ name: x.name, sub: `目安 ${f0(x.ref)}`, a: x.me.r, b: x.ai.r, ta: x.me.n ? f0(x.me.r) : '–', tb: x.ai.n ? f0(x.ai.r) : '–' })), me);
+  const list = (name, l) => `<table class="tight"><thead><tr><th>${name}</th><th>${me}</th><th>kdens</th><th>目安</th></tr></thead><tbody>${l.map(x => `<tr><td>${x.name}</td><td>${cell(x.me)}</td><td>${cell(x.ai)}</td><td>${pc(x.ref, 0)}</td></tr>`).join('')}</tbody></table>`;
+  const line = (name, f) => `<tr><td>${name}</td><td>${f(A)}</td><td>${f(B)}</td></tr>`, real = x => x.n ? `${x.k}回<small>見込み${x.hope.toFixed(0)}回</small><small>普通は${Math.max(0, Math.round(x.hope - 1.96 * x.dev))}〜${Math.min(x.n, Math.round(x.hope + 1.96 * x.dev))}回</small>` : '–';
+  const means = `<table class="tight"><thead><tr><th>8番の聴牌</th><th>${me}</th><th>kdens</th></tr></thead><tbody>${line('できた局', x => `${pc(x.share, 0)}<small>${x.n}回</small>`)}${line('聴牌した巡目', x => few(x.turn))}${line('待ち枚数<small>見えていない枚数</small>', x => few(x.copies))}${A.walls == null && B.walls == null ? '' : line('山の予想枚数', x => few(x.walls))}${line('実際に山にあった枚数', x => few(x.real))}${line('和了率', x => x.n ? `${f0(x.r)}<small>${f0(x.lo)}〜${f0(x.hi)}</small>` : '–')}${line('和了した回数', real)}</tbody></table>`;
+  const ref = `<h3>待ちと巡目ごとの目安</h3><table class="tight"><thead><tr><th>聴牌した時</th>${BY_TURN.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${WAITS.by.map((r, i) => `<tr><td>${BY_WAITS[i]}</td>${r.map(([n, k]) => `<td>${pc(k / n, 0)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const how = `<p class="small soft">1局に1回、8番以上で和了できる聴牌に初めてなった時の待ちで数え、その局で和了した割合を出しています(後で待ちを変えた局も含みます)。「目安」はAI同士の対局${num(WAITS.hands)}局(聴牌${num(WAITS.times)}回)の割合です。「見込み」は、待ち枚数と巡目が同じ時の目安を足した回数です。幅は95%の範囲で、回数が少ないほど広くなります。</p>`;
+  return [say, A.n || B.n ? graph(w.copies) : '', `${means}<h3>待ち枚数ごと</h3>${list('待ち枚数', w.copies)}${w.walls ? `<h3>山の予想枚数ごと</h3>${list('山の予想', w.walls)}` : ''}${ref}${how}`];
+}

@@ -1,16 +1,17 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=61afb5eb';
-import { AI } from './ai.js?v=61afb5eb';
-import { Store } from './store.js?v=61afb5eb';
-import { Desk } from './desk.js?v=61afb5eb';
-import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=61afb5eb';
-import { compute, matches, describe, wilson } from './stats.js?v=61afb5eb';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=61afb5eb';
-import { AIMS, MEANS } from './yaku.js?v=61afb5eb';
-import { Collect } from './collect.js?v=61afb5eb';
-import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=61afb5eb';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=61afb5eb';
-import { REF } from './ref.js?v=61afb5eb';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=61afb5eb';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=fff3ce38';
+import { AI } from './ai.js?v=fff3ce38';
+import { Store } from './store.js?v=fff3ce38';
+import { Desk } from './desk.js?v=fff3ce38';
+import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=fff3ce38';
+import { compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=fff3ce38';
+import { Models } from './models.js?v=fff3ce38';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=fff3ce38';
+import { AIMS, MEANS } from './yaku.js?v=fff3ce38';
+import { Collect } from './collect.js?v=fff3ce38';
+import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits } from './deep.js?v=fff3ce38';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts } from './view.js?v=fff3ce38';
+import { REF } from './ref.js?v=fff3ce38';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=fff3ce38';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -37,7 +38,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), reviewed = r => complete(r.an), fresh = r => !((r.an?.v ?? 0) >= 5);
-const VERSION = '61afb5eb';   // set by tools/build_site.sh
+const VERSION = 'fff3ce38';   // set by tools/build_site.sh
 const desk = new Desk(ai);
 let fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
@@ -654,12 +655,21 @@ const list = (l, none) => l.length ? `<ul class="say">${l.map(x => `<li>${x}</li
 const NOTYET = n => n < 20 ? `20局から判定します(いま${n}局)。` : 'kdensとの違いは、まだ見つかっていません。';
 /** Comparing takes a moment, and both the summary and the page of its own need it. */
 const styles = new Map(), compared = recs => { const k = recs.length + recs[0].id + recs.at(-1).id; if (!styles.has(k)) { styles.clear(); styles.set(k, compare(rules, recs)); } return styles.get(k); };
+let learnt = null;
+/** Replays new hands a few at a time, so the page stays responsive; the file with the estimates is the one the reviews use. */
+async function look(el, recs) {
+  learnt ??= fetch(new URL('../estimates.bin?v=2', import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => setModels(new Models(b))).catch(() => { learnt = null; });
+  await learnt; let t = performance.now();
+  for (const [i, h] of recs.entries()) { if (factCache.has(h.id)) continue; facts(rules, h); if (performance.now() - t > 40) { if (!el.isConnected) return false; el.innerHTML = `<p class="soft">集計中… ${Math.round(i / recs.length * 100)}%</p>`; await new Promise(r => setTimeout(r)); t = performance.now(); } }
+  return el.isConnected;
+}
 function styleView(recs) {
   const m = compared(recs), out = x => x.kind === 'r' ? 100 : 1, d = x => x.kind === 'r' ? 1 : x.d;
   $('#found').innerHTML = list(top2(m).map(differs), NOTYET(recs.length)) + sorted(m.map(x => styleRow(x, 'kdens')), l => forest(l, 0, '%'));
   $('#table').innerHTML = `<table class="tight"><thead><tr><th>項目</th><th>あなた</th><th>kdens</th><th>差と95%の範囲</th></tr></thead><tbody>${m.map(x => `<tr><td>${x.name}</td><td>${val(x, x.me)}<small>${x.meN}回</small></td><td>${val(x, x.ai)}<small>${x.aiN}回</small></td><td>${x.diff == null ? '–' : sign(x.diff * out(x), d(x))}<small>${x.se && x.p != null ? `${sign(x.lo * out(x), d(x))}〜${sign(x.hi * out(x), d(x))}` : ''}</small></td></tr>`).join('')}</tbody></table>`;
   $('#calls').innerHTML = groupTable('鳴いた回数', groups(rules, recs, ['門前', '1回', '2回', '3回以上'], f => Math.min(3, f.open)));
   $('#deals').innerHTML = groupTable('配牌', groups(rules, recs, ['3向聴以下', '4向聴', '5向聴以上'], f => f.start <= 3 ? 0 : f.start === 4 ? 1 : 2));
+  const [say, body, more] = waitParts(byWaits(rules, recs), 'あなた'); $('#waits').innerHTML = `<p class="say">${say}</p>${body}${fold('平均と数字の表', more)}`;
   const w = pace(rules, recs), y = pace(rules, recs, 'ready'), draw = () => { const a = $('#c3'), b = $('#c4'); if (a) { paceChart(a, w, '和了までの速さ'); paceChart(b, y, '聴牌までの速さ'); } };
   stats.draw = draw; draw();
 }
@@ -690,6 +700,7 @@ function stats() {
     style: () => `<section><h2>kdensとの違い</h2>${wait('found')}<p class="small soft">グラフは、同じ卓のkdens 3人の平均より何%多いか・少ないかです。帯は95%の範囲です。</p>${fold('数字の表', `${wait('table')}${soft(`流局率は${pct(s.draw.r)}。聴牌は役が8番に足りない形も含みます。「あなた」を同卓の4人からくじで選び直す計算を1,000回以上くり返し、実際の差がどれだけ珍しいかで判定しています。`)}`)}</section>
     <section><h2>和了までの速さ</h2><p class="say">その巡目までに和了した局の割合です。</p>${KEY}<svg class="chart low" id="c3" role="img"></svg></section>
     <section><h2>聴牌までの速さ</h2><p class="say">その巡目までに聴牌した局の割合です。</p>${KEY}<svg class="chart low" id="c4" role="img"></svg></section>
+    <section><h2>待ち枚数と和了率</h2>${wait('waits')}</section>
     <section><h2>場面ごとの結果</h2>${fold('鳴いた回数と結果', `${wait('calls')}${soft('鳴きやすい手はもともと良い手のことも多いので、「鳴いたから勝った」とは限りません。')}`)}${fold('配牌の良さと結果', `${wait('deals')}${soft('配られた13枚の向聴数です(役は考えません)。同じ良さの配牌どうしで比べられます。')}`)}</section>${HOW}`,
     fans: () => `${fanSection(s, recs)}
     ${s.wins + s.aiWins ? block('和了の大きさ', '和了したときの番数の割合です。', bars(s.bands.map(b => ({ name: b.b > 99 ? b.a + '番以上' : `${b.a}〜${b.b}番`, a: s.wins ? b.me / s.wins : 0, b: s.aiWins ? b.ai / s.aiWins : 0, ta: s.wins ? pct(b.me / s.wins) : '–', tb: s.aiWins ? pct(b.ai / s.aiWins) : '–' })), 'あなた')) : ''}${HOW}`,
@@ -703,10 +714,10 @@ function stats() {
     ${local()}<div class="seg parts" role="group" aria-label="成績の種類">${[['sum', 'まとめ'], ['power', '強さ'], ['cost', '損得'], ['style', '打ち方'], ['spots', '課題'], ['fans', '役'], ['review', '検討']].map(([v, n]) => `<button data-part="${v}" aria-pressed="${part === v}">${n}</button>`).join('')}</div>
     ${PARTS[part]()}</div>`;
   stats.draw = part === 'power' || part === 'sum' ? () => { const a = $('#c1'), b = $('#c2'); if (a) lineChart(a, [{ v: s.curve, c: '#ff9a63', name: '累計' }], '累計点の推移'); if (b) lineChart(b, [{ v: D.me, c: '#e8743b', name: 'あなた' }, { v: D.ai, c: '#3f94e0', name: 'kdens' }], '同じ牌山での累計点の比較'); } : null;
-  if (part === 'sum') { const el = $('#sstyle'); setTimeout(() => { if (el.isConnected) el.innerHTML = list(top2(compared(recs)).slice(0, 4).map(differs), NOTYET(recs.length)); spotsLater($('#scost'), recs, costShort).then(() => spotsLater($('#sspots'), recs, spotsShort)); }, 30); }
+  if (part === 'sum') { const el = $('#sstyle'); setTimeout(async () => { if (!await look(el, recs)) return; el.innerHTML = list(top2(compared(recs)).slice(0, 4).map(differs), NOTYET(recs.length)); spotsLater($('#scost'), recs, costShort).then(() => spotsLater($('#sspots'), recs, spotsShort)); }, 30); }
   if (part === 'cost') { const el = $('#cost'); setTimeout(() => { spotsLater(el, recs, costView); }, 30); }
   if (part === 'spots') { const el = $('#spots'); setTimeout(() => { spotsLater(el, recs); }, 30); }
-  if (part === 'style') { const el = $('#found'); setTimeout(() => { if (el.isConnected) styleView(recs); }, 30); }   // replays every hand, so after the page is on screen
+  if (part === 'style') { const el = $('#found'); setTimeout(async () => { if (await look(el, recs)) styleView(recs); }, 30); }   // replays every hand, so after the page is on screen
   stats.ro?.disconnect(); stats.ro = new ResizeObserver(() => stats.draw?.()); stats.ro.observe($('.lead')); stats.draw?.();
 }
 /** Replays the hands a few at a time, so the page stays responsive. */

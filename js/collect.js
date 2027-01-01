@@ -1,7 +1,7 @@
 // Sends finished hands and a visit count to the site owner's private store. Only on the public site; hands only after the player agreed on the first screen, and from then on by themselves.
 // The store takes data in and gives nothing back (tools/collect.sql): what was sent can be read by the owner alone.
 export const STORE = { url: 'https://dwdqihignpqjmzmmmgxn.supabase.co', key: 'sb_publishable_Y5J2j__NjofQlpGMW50Okg_6abNG85e', host: 'paran-123.github.io' };   // the publishable key may be public: it can only add
-import { lean } from './situ.js?v=61afb5eb';
+import { lean } from './situ.js?v=fff3ce38';
 const KEY = 'share', BATCH = 20, TERMS = 3;   // TERMS goes up when players have to be asked again
 /** Where the law asks for a yes before an id is kept on the device (EU, UK and neighbours), by time zone: nothing is sent there without one. */
 export const strict = (zone = Intl.DateTimeFormat().resolvedOptions().timeZone) => /^(Europe\/|Atlantic\/(Azores|Canary|Faroe|Faeroe|Madeira|Reykjavik)|Asia\/(Nicosia|Famagusta)|Arctic\/|Africa\/Ceuta|GB|Eire|CET|EET|WET|MET)/.test(zone || '');
