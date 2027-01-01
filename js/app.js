@@ -1,15 +1,15 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=1e3bc809';
-import { AI, Risk } from './ai.js?v=1e3bc809';
-import { Store } from './store.js?v=1e3bc809';
-import { Calls } from './calls.js?v=1e3bc809';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=1e3bc809';
-import { compute, matches, describe, wilson } from './stats.js?v=1e3bc809';
-import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=1e3bc809';
-import { AIMS, MEANS } from './yaku.js?v=1e3bc809';
-import { Collect } from './collect.js?v=1e3bc809';
-import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=1e3bc809';
-import { REF } from './ref.js?v=1e3bc809';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=1e3bc809';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=6175bdca';
+import { AI, Risk } from './ai.js?v=6175bdca';
+import { Store } from './store.js?v=6175bdca';
+import { Calls } from './calls.js?v=6175bdca';
+import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=6175bdca';
+import { compute, matches, describe, wilson } from './stats.js?v=6175bdca';
+import { situations, spots, habits, typical, casesIn, HABITS } from './situ.js?v=6175bdca';
+import { AIMS, MEANS } from './yaku.js?v=6175bdca';
+import { Collect } from './collect.js?v=6175bdca';
+import { compare, flow, pace, groups, growth, luck, choices } from './deep.js?v=6175bdca';
+import { REF } from './ref.js?v=6175bdca';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=6175bdca';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -34,7 +34,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = '1e3bc809';   // set by tools/build_site.sh
+const VERSION = '6175bdca';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'power';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -800,7 +800,7 @@ const DO = {
   full() { closeSheet(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('このブラウザでは全画面にできません')); },
   reset() {
     const n = store.list().length;
-    sheet(`<h2>牌譜と成績をすべて消しますか</h2><p>${n}局の牌譜、成績、検討結果${G ? 'と、途中の対局' : ''}を消します。${store.cloud === 'none' ? '' : 'クラウドに保存した分も消えます。'}元に戻せません。${collect.s.ok ? '作者に送った分は残ります。${collect.erases ? '消すときは、先に「やめて、送った分も消す」を押してください。' : ''}' : ''}</p>
+    sheet(`<h2>牌譜と成績をすべて消しますか</h2><p>${n}局の牌譜、成績、検討結果${G ? 'と、途中の対局' : ''}を消します。${store.cloud === 'none' ? '' : 'クラウドに保存した分も消えます。'}元に戻せません。${collect.s.ok ? '作者に送った分は残ります。' + (collect.erases ? '消すときは、先に「やめて、送った分も消す」を押してください。' : '') : ''}</p>
       ${n ? '<p class="small soft">残しておきたい場合は、先に「すべて書き出す」で保存してください。あとで読み込めます。</p>' : ''}<div class="btns"><button class="pri" data-do="resetyes">すべて消す</button>${n ? '<button data-do="export">すべて書き出す</button>' : ''}<button data-do="close">やめる</button></div>`);
   },
   async resetyes() {

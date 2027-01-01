@@ -1,8 +1,8 @@
 // The owner's page: signs in to the store and shows the report. What protects the data is the store itself (tools/collect.sql):
 // it gives rows to the owner's sign-in only, so this page can be public without showing anything.
-import { STORE } from './collect.js?v=1e3bc809';
-import { Rules } from './engine.js?v=1e3bc809';
-import { clean, report, people, DEEP } from './report.js?v=1e3bc809';
+import { STORE } from './collect.js?v=6175bdca';
+import { Rules } from './engine.js?v=6175bdca';
+import { clean, report, people, DEEP } from './report.js?v=6175bdca';
 
 const main = document.getElementById('main'), KEY = 'owner-session', $ = s => main.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
