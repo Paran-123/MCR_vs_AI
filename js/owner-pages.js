@@ -1,10 +1,10 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=663ea2b3';
-import { spots } from './situ.js?v=663ea2b3';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=663ea2b3';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round } from './view.js?v=663ea2b3';
-import { week, back, habit, need, people, duel, KEEP, DEEP } from './report.js?v=663ea2b3';
+import { decode, replay } from './engine.js?v=31b135e8';
+import { spots } from './situ.js?v=31b135e8';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=31b135e8';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText } from './view.js?v=31b135e8';
+import { week, back, habit, need, people, duel, KEEP, DEEP } from './report.js?v=31b135e8';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -74,7 +74,7 @@ const styleTable = (l, me, than) => grid(['項目', me, than, '差', '95%の範�
 const fanRow = x => ({ name: x.name, sub: x.pt + '番', a: x.me, b: x.ai, ta: pc(x.me), tb: pc(x.ai), level: x.level });
 const casesOf = (V, l) => l.length ? `<div class="links small">実例: ${l.slice(0, 4).map(({ h, r }) => go('hand-' + h.id, `${jp(h.at).slice(5, 10)} ${r.turn + 1}巡目`)).join(' ')}</div>` : '';
 
-const costText = C => C.total.lo > 0 ? `kdensと違う判断で、<b>1局あたり期待点を${C.total.me.toFixed(1)}点</b>損しています(アプリの推定、95%の範囲 ${C.total.lo.toFixed(1)}〜${C.total.hi.toFixed(1)}点)。` : `kdensと違う判断で損をしているとは、まだ言えません(1局あたり${sg(-C.total.me)}点、95%の範囲 ${sg(-C.total.hi)}〜${sg(-C.total.lo)}点)。`;
+const lossCases = V => (l, way) => l.length ? `<h4>${way === 'bad' ? '損が大きかった場面' : '得が大きかった場面'}</h4><ul class="lc">${l.map(({ h, r }) => `<li><a href="#hand-${h.id}">${jp(h.at).slice(5, 10)} ${r.turn + 1}巡目</a><span>${act(r.act)}</span><span>kdens ${act(r.best)}</span><b class="${way}">${sg(-r.loss)}点</b></li>`).join('')}</ul>` : '';
 /** The findings of each page in a few words, each with a link to it. */
 function findings(V) {
   // a page with nothing to tell yet takes one line with the others like it, instead of a box of its own
@@ -138,8 +138,8 @@ export const pages = {
     const w = V.weak; if (!w) return WAIT; if (!w.n) return '<p class="soft">検討済みの対局が、まだありません。</p>';
     const H = top2(w.habits), L = w.learn[0], C = w.cost, S = k => w.spots.filter(x => x.kind === k && x.diff != null).sort((a, b) => a.diff - b.diff).map(x => ({ name: x.name, sub: `${num(x.n)}手`, est: x.p == null ? null : x.diff * 100, lo: x.lo == null ? null : x.lo * 100, hi: x.hi == null ? null : x.hi * 100, text: x.p == null ? '–' : undefined, level: x.level }));
     return (w.many || V.who ? '' : `<p class="warn">偏りのない15人以上のデータになるまでは、打っている${w.k}人についての結果です。</p>`)
-      + sec('判断の違いによる損得', C.total.me == null ? '' : costText(C), forest(C.list.map(x => ({ name: x.name, est: -x.me, lo: -x.hi, hi: -x.lo })), 1, '点') + small(`左ほど損が大きい所です。打牌と鳴きを足すと全体に、序盤・中盤・終盤を足しても全体になります。期待点はこのアプリの推定なので、実際の点数とはずれることがあります。違う判断${num(C.all)}手のうち、推定できた${num(C.est)}手の合計です。`),
-        grid(['局面', 'あなたの手', 'kdensの手', '損'], C.big.map(({ h, r }) => [go('hand-' + h.id, `${jp(h.at).slice(5, 10)} ${r.turn + 1}巡目`), act(r.act), act(r.best), r.loss.toFixed(1)])).replace('あなたの手', V.who || 'プレイヤーの手') + small('1手ごとの推定は誤差が大きいので、順番は目安です。'), '損が大きかった判断')
+      + sec('kdensと違う手での損得', costText(C), small(`検討済み${num(C.n)}局で、kdensと違う手が${num(C.all)}回ありました。その種類ごとの損得を、100局あたりの点にしています。押すと実際の場面が出ます。`) + (C.total.me == null ? '' : ledger(C, lossCases(V)) + '<h3>場面別</h3>' + forest(C.list.map(x => ({ name: x.name, level: x.level, est: -x.me * 100, lo: -x.hi * 100, hi: -x.lo * 100 })), 0, '点')) + small('左ほど損です。損得は、選んだ手とkdensの本命の手の期待点の差(アプリの推定)です。1つの手は1つの種類にだけ数えるので、足すと合計になります。1手ごとの推定は誤差が大きい(約8点)ので、種類ごとの合計を見てください。95%の範囲には、推定そのものの偏りの不確かさも含めています。'),
+        grid(['種類', '回数', '1回あたり', '100局あたり', '95%の範囲', '補正後のp値'], C.kinds.filter(x => x.me != null && x.each != null).map(x => [x.name, x.times, sg(-x.each), sg(-x.me * 100, 0), `${sg(-x.hi * 100, 0)}〜${sg(-x.lo * 100, 0)}`, pv(x.adj)])))
       + sec('よくある癖', H.length ? '' : 'はっきりした癖は、まだ見つかっていません。', H.length ? `<ul class="says">${H.map(x => `<li><b>${x.name}</b>${badge(x.level)}<p>${x.n}回(逆は${x.other}回)</p>${x.tip ? `<p class="soft">${x.tip}</p>` : ''}${casesOf(V, x.cases)}</li>`).join('')}</ul>` : '', grid(['癖', '回数', '逆の回数', 'p値'], [...w.habits].sort((a, b) => a.p - b.p).map(x => [x.name, x.n, x.other, pv(x.p)])) + small('kdensと違う手を選んだ場面で、どちらに偏っているかです。似た癖は一番はっきりしたものにまとめています。'))
       + sec('得意・苦手な局面', `kdensと同じ手を選んだ割合は、全体で<b>${pc(w.same)}</b>です(${num(w.moves)}手)。`, '<h3>打牌</h3>' + sorted(S(0), l => forest(l, 1, 'pt')) + '<h3>鳴きの判断</h3>' + sorted(S(1), l => forest(l, 1, 'pt')) + small(`左ほど苦手、右ほど得意です。難しい場面ほど一致しにくいので、同じ難しさのほかの場面と比べた差(ポイント)で見ています。kdensと違う手がすべて悪い手とは限りません。最近の検討済み${num(w.n)}局(最大${num(DEEP)}局)が対象です。`),
         grid(['局面', '手数', '一致率', '同じ難しさのほかの場面', '差', '補正後のp値'], w.spots.filter(x => x.n).map(x => [x.name, num(x.n), pc(x.same), pc(x.expect), x.diff == null ? '–' : sg(x.diff * 100), pv(x.adj)])))
@@ -199,7 +199,7 @@ export const pages = {
   },
   method() {
     return sec('判定の4段階', '', grid(['表示', '意味'], [['<span class="lv sure">はっきり</span>', '差があると言えます。たくさんの項目を比べても、何度この画面を見ても、間違える確率は5%以下になるよう作っています'], ['<span class="lv hint">ありそう</span>', 'いま見る限り差がありそうです。データが増えると消えることもあります'], ['<span class="lv same">ほぼ同じ</span>', '差があっても1割より小さいと言えます'], ['まだ分からない', 'データが足りないか、偶然で説明できる範囲です。「差がない」という意味ではありません']]).replace('class="scroll"', 'class="wrap"'))
-      + sec('間違えないための工夫', '', `<ul><li><b>人ごとに数える</b>: 10人以上が偏りなく打っているときは、同じ人の対局を1つのまとまりとして誤差を出します。たくさん打つ人に結果が引っぱられるのを防ぎます。</li><li><b>比べる項目の多さ</b>: 20項目を比べれば、差がなくても1つくらいは「珍しい差」が出ます。その分を差し引いています(Holm法)。表のp値は補正後です。</li><li><b>何度も見ること</b>: データが増えるたびに見ていると、偶然の差にいつか当たります。「はっきり」には、いつ見ても確かさが保たれる判定を使っています(${KEEP}局前後で最も敏感)。</li><li><b>運を除く</b>: 同じ牌山・同じ席をkdensが打った結果を使い、牌の良し悪しの分を差し引きます。</li><li><b>少ない局数の人</b>: 成績のほとんどが運なので、全体の平均に寄せて推定します。</li><li><b>人どうしの比較</b>: 順位は1つに決めず、ありえる幅で示します。2人の比較の「はっきり」は、選べる組み合わせの数も補正しています。</li></ul>`)
+      + sec('間違えないための工夫', '', `<ul><li><b>人ごとに数える</b>: 10人以上が偏りなく打っているときは、同じ人の対局を1つのまとまりとして誤差を出します。たくさん打つ人に結果が引っぱられるのを防ぎます。</li><li><b>比べる項目の多さ</b>: 20項目を比べれば、差がなくても1つくらいは「珍しい差」が出ます。その分を差し引いています(Holm法)。表のp値は補正後です。</li><li><b>何度も見ること</b>: データが増えるたびに見ていると、偶然の差にいつか当たります。「はっきり」には、いつ見ても確かさが保たれる判定を使っています(${KEEP}局前後で最も敏感)。</li><li><b>運を除く</b>: 同じ牌山・同じ席をkdensが打った結果を使い、牌の良し悪しの分を合計ます。</li><li><b>少ない局数の人</b>: 成績のほとんどが運なので、全体の平均に寄せて推定します。</li><li><b>人どうしの比較</b>: 順位は1つに決めず、ありえる幅で示します。2人の比較の「はっきり」は、選べる組み合わせの数も補正しています。</li></ul>`)
       + sec('正しさの確認', '本当は差がないデータをコンピューターで作り、判定が間違える割合を確かめました。', grid(['差がないのに、47回見るうちに「差がある」と出た', '割合'], [['ふつうの判定(p値が5%未満)', '38〜46%'], ['このサイトの「はっきり」', '1〜4%']]).replace('class="scroll"', 'class="wrap"') + grid(['95%の範囲に本当の値が入った割合', ''], [['人ごとに数える(このサイト)', '94〜95%'], ['局だけで数える', '約87%'], ['2人の実力の差(人同士の比較)', '93〜99%'], ['順位の幅', '約99%']]).replace('class="scroll"', 'class="wrap"'))
       + sec('分からないこと', '', '<ul><li>同意しなかった人のことは分かりません。</li><li>P1、P2…がだれなのかは分かりません。端末を変えた人は別の人として数えます。</li><li>相手はいつもkdensなので、人間どうしの対局での強さとは違うことがあります。</li><li>「損した点」は、このアプリの推定した期待点をもとにしています。</li></ul>');
   },

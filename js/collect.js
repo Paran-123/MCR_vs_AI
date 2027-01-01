@@ -1,13 +1,13 @@
 // Sends finished hands and a visit count to the site owner's private store. Only on the public site; hands only after the player agreed on the first screen, and from then on by themselves.
 // The store takes data in and gives nothing back (tools/collect.sql): what was sent can be read by the owner alone.
 export const STORE = { url: 'https://dwdqihignpqjmzmmmgxn.supabase.co', key: 'sb_publishable_Y5J2j__NjofQlpGMW50Okg_6abNG85e', host: 'paran-123.github.io' };   // the publishable key may be public: it can only add
-import { lean } from './situ.js?v=663ea2b3';
+import { lean } from './situ.js?v=31b135e8';
 const KEY = 'share', BATCH = 20, TERMS = 3;   // TERMS goes up when players have to be asked again
 /** Where the law asks for a yes before an id is kept on the device (EU, UK and neighbours), by time zone: nothing is sent there without one. */
 export const strict = (zone = Intl.DateTimeFormat().resolvedOptions().timeZone) => /^(Europe\/|Atlantic\/(Azores|Canary|Faroe|Faeroe|Madeira|Reykjavik)|Asia\/(Nicosia|Famagusta)|Arctic\/|Africa\/Ceuta|GB|Eire|CET|EET|WET|MET)/.test(zone || '');
 const rnd = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 /** What leaves the device for one hand: the game itself and, once it is there, its review in short. No name, nothing about the device. */
-export const parcel = r => ({ id: r.id, match: r.match, no: r.no, len: r.len, at: r.at, quan: r.quan, seat: r.seat, walls: r.walls, moves: r.moves, ...(r.an?.v >= 5 ? { an: { v: r.an.v, s: r.an.shadow.result.scores[r.seat], l: lean(r.an) } } : {}) });
+export const parcel = r => ({ id: r.id, match: r.match, no: r.no, len: r.len, at: r.at, quan: r.quan, seat: r.seat, walls: r.walls, moves: r.moves, ...(r.an?.v >= 5 ? { an: { v: r.an.v, s: r.an.shadow.result.scores[r.seat], c: 1, l: lean(r.an) } } : {}) });
 const stage = r => r.an?.v >= 5 ? 2 : 1;
 
 export class Collect {

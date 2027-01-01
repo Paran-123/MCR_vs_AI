@@ -1,6 +1,6 @@
 // Review of a finished hand: kdens' opinion on every decision, how the hand is likely to end, how dangerous each
 // discard is, and the same walls played by kdens in your seat.
-import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=663ea2b3';
+import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=31b135e8';
 
 const r3 = x => Math.round(x * 1000) / 1000, r4 = x => Math.round(x * 10000) / 10000;
 
@@ -224,6 +224,23 @@ export function choiceOf(x, a) { for (let i = 0; i < (x.c?.length ?? 0); i += 3)
 export function callsOf(x, t) { for (let i = 0; i < (x?.m?.length ?? 0); i += 8) if (x.m[i] === t) return x.m.slice(i + 1, i + 8); return null; }
 /** Expected score of the hand if `t` is discarded at decision `x`, or null. */
 export const scoreOf = (x, t) => lookup(x.e, t);
+
+/**
+ * The small networks rate what kdens does not want a little too highly: forced and played out to the end, such choices did worse than they
+ * said. So the chance of a win is lowered, on the logit scale, by TILT.k * tanh(log odds with kdens against its favourite); the test is in
+ * README. Applied when a review is read, so reviews made earlier get it too. sure: standard error of k.
+ */
+export const TILT = { k: 0.19, sure: 0.09 };
+const LOST = -10.5;                                                            // mean score of a hand that is not won
+export const tiltOf = (p, best) => Math.tanh(Math.log((best + 1e-4) / (p + 1e-4)));
+/** [chance of winning, expected score] of choice `a` at decision `x`, corrected; nulls when not estimated. */
+export function valueOf(x, a) {
+  const r = a >= A.PLAY && a < A.CHI ? [winOf(x, a - A.PLAY), scoreOf(x, a - A.PLAY)] : choiceOf(x, a) ?? [null, null], [w, e] = r;
+  const k = TILT.k * tiltOf(x.t.find(t => t[0] === a)?.[1] ?? (a === x.a ? x.p : 0), x.t[0][1]);
+  if (e == null || w == null || !(k > 0) || w <= 0.001 || w >= 0.999) return r;
+  const v = w / (w + (1 - w) * Math.exp(k)), size = Math.max(20, Math.min(80, (e - (1 - w) * LOST) / w));
+  return [v, e + (v - w) * (size - LOST)];
+}
 
 /** match 一致 / close 次善 / doubt 疑問 / far 大差, by how the chosen move compares with kdens' favourite. */
 export function grade(x) {

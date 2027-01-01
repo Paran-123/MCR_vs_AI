@@ -1,16 +1,16 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=663ea2b3';
-import { AI, Risk } from './ai.js?v=663ea2b3';
-import { Store } from './store.js?v=663ea2b3';
-import { Calls } from './calls.js?v=663ea2b3';
-import { analyze, grade, summary, riskOf, winOf, scoreOf, choiceOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=663ea2b3';
-import { compute, matches, describe, wilson } from './stats.js?v=663ea2b3';
-import { situations, spots, habits, typical, casesIn, cost, HABITS } from './situ.js?v=663ea2b3';
-import { AIMS, MEANS } from './yaku.js?v=663ea2b3';
-import { Collect } from './collect.js?v=663ea2b3';
-import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=663ea2b3';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow } from './view.js?v=663ea2b3';
-import { REF } from './ref.js?v=663ea2b3';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=663ea2b3';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=31b135e8';
+import { AI, Risk } from './ai.js?v=31b135e8';
+import { Store } from './store.js?v=31b135e8';
+import { Calls } from './calls.js?v=31b135e8';
+import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=31b135e8';
+import { compute, matches, describe, wilson } from './stats.js?v=31b135e8';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=31b135e8';
+import { AIMS, MEANS } from './yaku.js?v=31b135e8';
+import { Collect } from './collect.js?v=31b135e8';
+import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=31b135e8';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=31b135e8';
+import { REF } from './ref.js?v=31b135e8';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=31b135e8';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -35,7 +35,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = '663ea2b3';   // set by tools/build_site.sh
+const VERSION = '31b135e8';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -481,7 +481,7 @@ function opinion(h) {
   if (h.phase === 'end') {
     const s = rec.an && summary(rec.an), x = rec.result.scores[me], y = rec.an?.shadow.result.scores[me];
     return `<div class="row between"><b>${line === 'real' ? outcome({ ...rec, result: h.result }) + (R.beaten ? '(頭ハネ)' : '') : 'kdensが打った結果: ' + outcome({ ...rec, result: h.result })}</b><button data-do="fansheet">点数の内訳</button></div>
-      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}</p><p class="num">実際の対局のあなた: ${outcome(rec)}${R.beaten ? '(頭ハネ)' : ''} <b class="${cls(x)}">${sign(x)}</b><br>あなたの席をkdensが打つと: ${outcome({ ...rec, result: rec.an.shadow.result })} <b class="${cls(y)}">${sign(y)}</b></p>${reviewed(rec) ? '' : progress(rec)}` : ''}`;
+      ${s ? `<p>${s.n ? `kdensと一致 ${s.match} / ${s.n}手・大差 ${s.far}手` : '選択の余地がない局でした'}${(() => { const l = rec.an.d.map(lossOf).filter(v => v != null && v !== 0); return l.length ? `<br>違う手での損得(推定)は、合わせて<b class="num ${sum(l) > 0 ? 'bad' : 'good'}">${sg(-sum(l))}点</b>` : ''; })()}</p><p class="num">実際の対局のあなた: ${outcome(rec)}${R.beaten ? '(頭ハネ)' : ''} <b class="${cls(x)}">${sign(x)}</b><br>あなたの席をkdensが打つと: ${outcome({ ...rec, result: rec.an.shadow.result })} <b class="${cls(y)}">${sign(y)}</b></p>${reviewed(rec) ? '' : progress(rec)}` : ''}`;
   }
   if (line !== 'real') return '<p class="soft">あなたの席もkdensが打った場合の進行です。</p>';
   if (!rec.an) return `<p>kdensが検討しています…</p>${progress(rec)}<p class="small soft">この間も牌譜は再生できます。</p>`;
@@ -489,11 +489,12 @@ function opinion(h) {
   if (!x) return `<p class="soft">${h.phase === 'self' && h.turn !== me ? WHO[(h.turn - me + 4) % 4] + 'の番です。' : 'あなたの選択はありません。'}「次の判断」で自分の次の選択に、「次のズレ」でkdensと違う手に飛べます。</p>`;
   const list = x.t.slice(0, F.land ? 4 : 5).filter(([, p], i) => i < 3 || p >= 0.005), top = list[0][1];
   if (!list.some(([a]) => a === x.a)) { if (F.land) list.length = Math.min(3, list.length); list.push([x.a, x.p]); }
-  const g = grade(x);
-  return `<div class="cand head"><span class="what"><i class="sq"></i>あなた: <span class="grade g-${g}">${GR[g]}</span></span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}<em>${x.e || x.c ? '期待点' : ''}</em></div>` + list.map(([a, p]) => {
+  const g = grade(x), ls = g === 'match' ? null : lossOf(x), gain = ls == null ? null : -ls;
+  return `<div class="cand head"><span class="what"><i class="sq"></i>あなた: <span class="grade g-${g}">${GR[g]}</span>${gain == null ? '' : `<b class="num ${gain < 0 ? 'bad' : gain > 0 ? 'good' : ''}">${sg(gain)}点</b>`}</span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}<em>${x.e || x.c ? '期待点' : ''}</em></div>` + list.map(([a, p]) => {
     const d = decode(a);
-    let note = '', taken = null, rr = robOf(x, a), est = choiceOf(x, a);
-    if (d.k === 'play') { const hand = h.hands[me].slice(); hand.splice(hand.indexOf(d.tile), 1); note = outlook(h, me, hand).text; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); if (x.w) est = [winOf(x, d.tile), scoreOf(x, d.tile)]; }
+    let note = '', taken = null, rr = robOf(x, a), est = null;
+    if (d.k === 'play') { const hand = h.hands[me].slice(); hand.splice(hand.indexOf(d.tile), 1); note = outlook(h, me, hand).text; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); }
+    if (x.w || x.c) { est = valueOf(x, a); if (est[1] == null) est = null; }
     if (taken) taken = whole(sum(taken));
     return `<div class="cand ${a === x.a ? 'mine' : ''} ${taken && d.tile === pickOf(x) ? 'pick' : ''}" ${taken ? `data-pick="${d.tile}"` : ''}><span class="what">${actName(a, h)}</span><small>${note.replace('・有効牌', F.land ? ' ' : '').replace('・待ち', ' ')}${taken && F.land ? `<span>鳴かれ ${taken}</span>` : ''}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${rr == null ? '' : rk(rr)}</em>${F.land ? '' : `<em class="tk">${taken ?? ''}</em>`}<em class="${est ? cls(est[1]) : ''}">${est ? sign(est[1], 1) : ''}</em></div>`;
   }).join('') + (R.fixed?.small && x.m ? `<p class="small tks">${Object.entries(takes(x)).map(([j, l]) => `<span>${WHO[j]} <b>${l.join(' ')}</b></span>`).join('')}</p>` : '') + (reviewed(rec) ? '' : `<p class="small soft">和了率・放銃率・期待点を計算しています…</p>${progress(rec)}`);
@@ -603,7 +604,7 @@ function growthSection(recs) {
   if (!g.parts) return block('上達しているか', `40局から判定します(いま${g.n}局)。`);
   const m = lim(g.parts.flatMap(p => [p.lo, p.hi])), ok = g.level === 'sure' || g.level === 'hint';
   return block('上達しているか', `${ok ? `<b>${g.diff > 0 ? '上達している' : '前より成績が落ちている'}${g.level === 'sure' ? 'と言えます' : 'ようです'}。</b>${badge(g.level)}` : 'はっきりした変化は、まだ見つかっていません。'}後半は前半より1局あたり${sign(g.diff, 1)}点です(95%の範囲 ${sign(g.lo, 1)}〜${sign(g.hi, 1)}点)。`,
-    `<div class="spans">${g.parts.map(p => `<span>${p.a}〜${p.b}局</span>${range1(p, m)}<em>${sign(p.mean, 1)}</em>`).join('')}</div>`, soft(`点は1局平均、帯は95%の範囲、縦線が0点です。${g.luck ? '同じ牌でkdensが打った点数を使い、牌の運を差し引いています。' : '牌の運は差し引いていません。検討済みの局が6割以上になると差し引きます。'}`));
+    `<div class="spans">${g.parts.map(p => `<span>${p.a}〜${p.b}局</span>${range1(p, m)}<em>${sign(p.mean, 1)}</em>`).join('')}</div>`, soft(`点は1局平均、帯は95%の範囲、縦線が0点です。${g.luck ? '同じ牌でkdensが打った点数を使い、牌の運を差し引いています。' : '牌の運は差し引いていません。検討済みの局が6割以上になると合計ます。'}`));
 }
 /** Cumulative share by own turn, in percent. */
 function paceChart(el, [me, ai], label) {
@@ -655,7 +656,7 @@ function stats() {
   const card = (to, title, body) => `<section class="card"><button class="to" data-part="${to}">${title}<span aria-hidden="true">›</span></button>${body}</section>`, T4 = [['1局平均', sign(s.score.mean, 1) + '点', s.score.lo == null ? '' : `${sign(s.score.lo, 1)}〜${sign(s.score.hi, 1)}`], ['和了率', pct(s.win.me.r), wci(s.win.me)], ['放銃率', pct(s.dealin.me.r), wci(s.dealin.me)], ['一致率', s.agree.n ? pct(s.agree.rate.r) : '–', s.agree.n ? 'kdensの本命と同じ手' : '検討すると出ます']];
   const PARTS = {
     sum: () => `<dl class="sums">${T4.map(([k, v, r]) => `<div><dt>${k}</dt><dd>${v}<small>${r}</small></dd></div>`).join('')}</dl>
-    <div class="cards">${card('power', '強さ', `<p>${verdict(s.edge)}</p>`)}${card('style', '打ち方', wait('sstyle'))}${card('spots', '課題', wait('sspots'))}${card('fans', '役', `<p>${s.fans.length ? fanText(s) : 'まだ和了がありません。'}</p>`)}</div>${soft('小さい数字は95%の範囲(本当の値がありそうな幅)です。見出しを押すと、くわしく見られます。')}${HOW}`,
+    <div class="cards">${card('power', '強さ', `<p>${verdict(s.edge)}</p>`)}${card('cost', '損得', wait('scost'))}${card('style', '打ち方', wait('sstyle'))}${card('spots', '課題', wait('sspots'))}${card('fans', '役', `<p>${s.fans.length ? fanText(s) : 'まだ和了がありません。'}</p>`)}</div>${soft('小さい数字は95%の範囲(本当の値がありそうな幅)です。見出しを押すと、くわしく見られます。')}${HOW}`,
     power: () => `${strength(s)}${flowSection(recs)}${growthSection(recs)}
     ${s.agree.hands ? block('同じ牌山でkdensが打った場合との比較', '', `${legend('あなた', 'あなたの席をkdensが打った場合')}<svg class="chart" id="c2" role="img"></svg>`, soft(`検討済み${s.agree.hands}局の累計点です。1局あたりの差は${sign(D.mean, 1)}点${D.lo == null ? '' : `(95%の範囲 ${sign(D.lo, 1)}〜${sign(D.hi, 1)})`}。線の上下の多くは運なので、強さは一番上の判定を見てください。`)) : ''}
     ${luckSection(recs)}
@@ -668,15 +669,17 @@ function stats() {
     fans: () => `${fanSection(s, recs)}
     ${s.wins + s.aiWins ? block('和了の大きさ', '和了したときの番数の割合です。', bars(s.bands.map(b => ({ name: b.b > 99 ? b.a + '番以上' : `${b.a}〜${b.b}番`, a: s.wins ? b.me / s.wins : 0, b: s.aiWins ? b.ai / s.aiWins : 0, ta: s.wins ? pct(b.me / s.wins) : '–', tb: s.aiWins ? pct(b.ai / s.aiWins) : '–' })), 'あなた')) : ''}${HOW}`,
     spots: () => wait('spots'),
+    cost: () => `${wait('cost')}${HOW}`,
     review: () => `${choiceSection(recs, s)}${HOW}`,
   };
   app.innerHTML = `<div class="page"><div class="lead"><div class="row between"><h1>累計 <span class="num ${cls(s.total)}">${sign(s.total)}</span></h1>
       <div class="seg" style="flex:1 1 250px;max-width:320px">${[['all', '全部'], [100, '直近100'], [30, '直近30']].map(([v, n]) => `<button data-range="${v}" aria-pressed="${String(range) === String(v)}">${n}</button>`).join('')}</div></div>
       <p>${s.n}局、1局平均 ${sign(s.score.mean, 1)}点</p>${part === 'sum' ? '<svg class="chart" id="c1" role="img"></svg>' : ''}</div>
-    ${local()}<div class="seg parts" role="group" aria-label="成績の種類">${[['sum', 'まとめ'], ['power', '強さ'], ['style', '打ち方'], ['spots', '課題'], ['fans', '役'], ['review', '検討']].map(([v, n]) => `<button data-part="${v}" aria-pressed="${part === v}">${n}</button>`).join('')}</div>
+    ${local()}<div class="seg parts" role="group" aria-label="成績の種類">${[['sum', 'まとめ'], ['power', '強さ'], ['cost', '損得'], ['style', '打ち方'], ['spots', '課題'], ['fans', '役'], ['review', '検討']].map(([v, n]) => `<button data-part="${v}" aria-pressed="${part === v}">${n}</button>`).join('')}</div>
     ${PARTS[part]()}</div>`;
   stats.draw = part === 'power' || part === 'sum' ? () => { const a = $('#c1'), b = $('#c2'); if (a) lineChart(a, [{ v: s.curve, c: '#ff9a63', name: '累計' }], '累計点の推移'); if (b) lineChart(b, [{ v: D.me, c: '#e8743b', name: 'あなた' }, { v: D.ai, c: '#3f94e0', name: 'kdens' }], '同じ牌山での累計点の比較'); } : null;
-  if (part === 'sum') { const el = $('#sstyle'); setTimeout(() => { if (el.isConnected) el.innerHTML = list(top2(compared(recs)).slice(0, 4).map(differs), NOTYET(recs.length)); spotsLater($('#sspots'), recs, spotsShort); }, 30); }
+  if (part === 'sum') { const el = $('#sstyle'); setTimeout(() => { if (el.isConnected) el.innerHTML = list(top2(compared(recs)).slice(0, 4).map(differs), NOTYET(recs.length)); spotsLater($('#scost'), recs, costShort).then(() => spotsLater($('#sspots'), recs, spotsShort)); }, 30); }
+  if (part === 'cost') { const el = $('#cost'); setTimeout(() => { spotsLater(el, recs, costView); }, 30); }
   if (part === 'spots') { const el = $('#spots'); setTimeout(() => { spotsLater(el, recs); }, 30); }
   if (part === 'style') { const el = $('#found'); setTimeout(() => { if (el.isConnected) styleView(recs); }, 30); }   // replays every hand, so after the page is on screen
   stats.ro?.disconnect(); stats.ro = new ResizeObserver(() => stats.draw?.()); stats.ro.observe($('.lead')); stats.draw?.();
@@ -693,21 +696,31 @@ async function spotsLater(el, recs, view = spotsView) {
   if (el.isConnected) el.innerHTML = view(recs);
 }
 const caseBtn = ({ h, r }, fan) => { const f = fan && r.diff?.far[AIMS.indexOf(fan)], left = f && (f[0] < 50 ? `${FAN_JP[fan]}まで: kdensの手はあと${f[0]}枚、あなたは${f[1] < 50 ? `あと${f[1]}枚` : '不可能に'}` : ''); return `<button data-rec="${esc(h.id)}" data-at="${r.k}"><span>あなた ${actName(r.act)}<small>kdensが選ぶ割合 ${rk(r.p)}</small></span><span>kdens ${actName(r.best)}<small>${rk(r.top)}</small></span>${left ? `<small class="wide">${left}</small>` : ''}</button>`; };
+const lossCases = (l, way) => l.length ? `<h4>${way === 'bad' ? '損が大きかった場面' : '得が大きかった場面'}</h4><div class="gaps">${l.map(({ h, r }) => `<button data-rec="${esc(h.id)}" data-at="${r.k}"><span>あなた ${actName(r.act)}<small>${r.turn + 1}巡目</small></span><span>kdens ${actName(r.best)}<small class="${way}">${sg(-r.loss)}点</small></span></button>`).join('')}</div>` : '';
 const cases = (l, fan) => l.length ? `<div class="gaps">${l.map(c => caseBtn(c, fan)).join('')}</div>` : '';
 const habitName = (o, dir = o.dir) => o.fan ? dir > 0 ? `${aim(o.fan)}をもっと見る` : `${aim(o.fan)}にこだわりすぎ` : HABITS[o.i][dir > 0 ? 'more' : 'less'][0];
 const aim = f => f === 34 ? '全不靠・組合龍' : f === 49 ? '混一色・清一色' : FAN_JP[f];
-const costText = C => C.total.me == null ? '' : C.total.lo > 0 ? `kdensと違う判断で、<b>1局あたり期待点を${C.total.me.toFixed(1)}点</b>損しています(推定、95%の範囲 ${C.total.lo.toFixed(1)}〜${C.total.hi.toFixed(1)}点)。` : `kdensと違う判断で損をしているとは、まだ言えません(1局あたり${sg(-C.total.me)}点、95%の範囲 ${sg(-C.total.hi)}〜${sg(-C.total.lo)}点)。`;
+function costShort(recs) {
+  const hs = recs.filter(h => h.an).slice(-SPOT_MAX); if (!hs.length) return '<p>牌譜を検討すると出ます。</p>';
+  const C = cost(rules, hs, h => h); return costText(C) ? `<p>${costText(C)}</p>${list(top2(C.kinds).sort((a, b) => Math.abs(b.me) - Math.abs(a.me)).slice(0, 3).map(o => `<b>${o.name}</b> 100局で<b class="num ${o.me > 0 ? 'bad' : 'good'}">${sg(-o.me * 100, 0)}点</b>${badge(o.level)}`), 'はっきりした損や得のある違いは、まだ見つかっていません。')}` : '<p>検討済みの局がもう少し増えると出ます。</p>';
+}
 /** The same findings in a few lines, for the summary. */
 function spotsShort(recs) {
   const hs = recs.filter(h => h.an).slice(-SPOT_MAX); if (!hs.length) return '<p>牌譜を検討すると出ます。</p>';
-  const mark = o => badge(o.sure ? 'sure' : 'hint'), L = habits(rules, hs).list.filter(o => o.sure || o.hint).sort((a, b) => b.sure - a.sure || a.p - b.p).slice(0, 3).map(o => `<b>${habitName(o)}</b>${mark(o)}`), W = situations(rules, hs).filter(o => (o.sure || o.hint) && o.diff < 0).sort((a, b) => a.p - b.p).slice(0, 2).map(o => `<b>${o.name}</b>が苦手${mark(o)}`), c = hs.length >= 20 ? costText(cost(rules, hs, h => h)) : '';
-  return (c ? `<p>${c}</p>` : '') + (L.length + W.length ? list([...L, ...W]) : `<p>${hs.length < 12 ? `検討済みの局が12局から判定します(いま${hs.length}局)。` : 'はっきりした癖や苦手は、まだ見つかっていません。'}</p>`);
+  const mark = o => badge(o.sure ? 'sure' : 'hint'), L = habits(rules, hs).list.filter(o => o.sure || o.hint).sort((a, b) => b.sure - a.sure || a.p - b.p).slice(0, 3).map(o => `<b>${habitName(o)}</b>${mark(o)}`), W = situations(rules, hs).filter(o => (o.sure || o.hint) && o.diff < 0).sort((a, b) => a.p - b.p).slice(0, 2).map(o => `<b>${o.name}</b>が苦手${mark(o)}`);
+  return (L.length + W.length ? list([...L, ...W]) : `<p>${hs.length < 12 ? `検討済みの局が12局から判定します(いま${hs.length}局)。` : 'はっきりした癖や苦手は、まだ見つかっていません。'}</p>`);
+}
+/** What the differences from kdens cost, kind by kind. */
+function costView(recs) {
+  const hs = recs.filter(h => h.an).slice(-SPOT_MAX); if (!hs.length) return SOFT;
+  const C = cost(rules, hs, h => h); if (C.total.me == null || !C.all) return '<p class="soft">検討済みの局がもう少し増えると表示されます。</p>';
+  return block('kdensと違う手での損得', costText(C), `${soft(`検討済み${C.n}局で、kdensと違う手を${C.all}回選びました。その種類ごとの損得を、100局あたりの点にしています。押すと実際の場面が出ます。`)}${ledger(C, lossCases)}${fold('場面別', forest(C.list.map(x => ({ name: x.name, est: -x.me * 100, lo: -x.hi * 100, hi: -x.lo * 100, level: x.level })), 0, '点') + soft('100局あたりの点で、左ほど損です。打牌と鳴きを足しても、序盤・中盤・終盤を足しても、合計になります。'))}${fold('数え方', soft('損得は、あなたの手とkdensの本命の手の、期待点の差です(このアプリの推定)。1つの手は1つの種類にだけ数えます。複数に当てはまるときは、手の遅れ、危なさ、受け入れ、役の順に先のものに入れます。1手ごとの推定は誤差が大きく(約8点)、「得」と出た1つの場面も多くは誤差です。種類ごとの合計を見てください。95%の範囲には、局ごとのばらつきと、推定そのものの偏りの不確かさを含めています。和了するかの判断とカンは含みません。'))}`);
 }
 /** What to work on, fan by fan, then the situations; everything leads to the hands it comes from. */
 function spotsView(recs) {
   const hs = recs.filter(h => h.an).slice(-SPOT_MAX);
   if (!hs.length) return SOFT;
-  const rows = h => spots(rules, h), H = habits(rules, hs), L = H.list, all = situations(rules, hs), p1 = x => (x * 100).toFixed(0), tag = o => badge(o.sure ? 'sure' : 'hint'), C = hs.length >= 20 ? cost(rules, hs, h => h) : null, won = recs.filter(h => h.result.type !== 'draw' && h.result.winner === h.seat);
+  const rows = h => spots(rules, h), H = habits(rules, hs), L = H.list, all = situations(rules, hs), p1 = x => (x * 100).toFixed(0), tag = o => badge(o.sure ? 'sure' : 'hint'), won = recs.filter(h => h.result.type !== 'draw' && h.result.winner === h.seat);
   const share = f => won.length < 20 ? '' : `<br>あなたの和了に付いた割合 ${pct(won.filter(h => h.result.fans.some(([id]) => (MEANS[f] ?? [f]).includes(id))).length / won.length)}(大会のkdens ${pct(MEANS[f] ? null : (REF.fans[f] || 0) / REF.wins)})`.replace('(大会のkdens –)', '');
   const found = L.filter(o => o.sure || o.hint).sort((a, b) => a.p - b.p).slice(0, 6), why = o => o.fan ? o.dir > 0 ? `kdensの切り方なら残った${aim(o.fan)}を、${o.more}回遠ざけています(逆は${o.less}回)。切る前に、あと何枚で${aim(o.fan)}になるかを数えましょう。${share(o.fan)}` : `kdensが見切った${aim(o.fan)}を、${o.less}回残しています(逆は${o.more}回)。ほかの役や速さと比べてみましょう。${share(o.fan)}` : `${o.text[1]}<br>${o.dir > 0 ? o.more : o.less}回(逆は${o.dir > 0 ? o.less : o.more}回)`;
   const used = new Set(), shown = (l, fan) => { l.forEach(c => used.add(c.h.id + ':' + c.r.k)); return cases(l, fan); };
@@ -720,7 +733,7 @@ function spotsView(recs) {
   const row = (o, g) => `<details class="sd" data-spot="${g}"><summary class="sr"><span>${o.name.replace(/の(打牌|鳴き判断)$/, '').replace(/での打牌$/, '')}<small>${o.n}手</small></span>${o.p == null ? '<span class="soft few">局数不足</span><em></em>' : `<span class="div"><i class="${o.diff < 0 ? 'neg' : ''}" style="width:${Math.abs(o.diff) / wide * 50}%"></i></span><em class="num">${o.diff > 0 ? '+' : o.diff < 0 ? '−' : ''}${Math.abs(o.diff * 100).toFixed(1)}</em>`}<span class="${o.sure ? o.diff > 0 ? 'plus' : 'minus' : 'soft'}">${o.sure ? 'はっきり' : o.hint ? 'ありそう' : o.p == null ? '' : '不明'}</span></summary><div></div></details>`;
   const list = k => [...new Set(all.filter(o => o.kind === k).map(o => o.split))].map(s => `<h4>${s}</h4>${all.map((o, g) => o.split === s ? row(o, g) : '').join('')}`).join('');
   spotsView.open = g => cases(casesIn(hs, rows, g)) || '<p class="soft small">kdensと違う手はありません。</p>';
-  return `${C?.total.me == null ? '' : block('判断の違いによる損得', costText(C), forest(C.list.map(x => ({ name: x.name, est: -x.me, lo: -x.hi, hi: -x.lo })), 1, '点'), soft('左ほど損が大きい所です。打牌と鳴きを足しても、序盤・中盤・終盤を足しても、全体になります。このアプリの推定した期待点なので、実際の点数とはずれることがあります。'))}<section><h2>次に意識すること</h2>${found.length ? found.map(lesson).join('') : `<p class="soft">${H.n < 10 || hs.length < 12 ? `検討済みの局が12局以上になると判定を始めます(いま${hs.length}局)。` : 'はっきり癖と言えるものは、まだありません。下の表から、kdensと違う手を場面ごとに見られます。'}</p>`}
+  return `<section><h2>次に意識すること</h2>${found.length ? found.map(lesson).join('') : `<p class="soft">${H.n < 10 || hs.length < 12 ? `検討済みの局が12局以上になると判定を始めます(いま${hs.length}局)。` : 'はっきり癖と言えるものは、まだありません。下の表から、kdensと違う手を場面ごとに見られます。'}</p>`}
     ${fold('数え方', `<p class="small soft">kdensと違う打牌をしたとき、<b>あなたの全体的なずれの大きさを差し引いても</b>多いずれを癖としています。似た癖は、一番はっきりしたものにまとめます。鳴きは、kdensの本命との違いをそのまま数えます。ボタンを押すと、その場面の検討を開きます。</p>`)}</section>
     <section><h2>苦手な局面</h2>${bad.length ? bad.map(weak).join('') : `<p class="soft">${tested ? 'はっきり苦手と言える局面は、まだありません。' : `検討済みの局が15局以上になると判定を始めます(いま${hs.length}局)。`}</p>`}</section>
     <section><h2>得意な局面</h2>${good.length ? `<ul class="found">${good.map(o => `<li><b class="plus">${o.name}</b>${tag(o)}<br><span class="num">一致率 ${p1(o.same)}% / 同じ難しさのほかの場面 ${p1(o.expect)}%</span></li>`).join('')}</ul>` : `<p class="soft">${tested ? 'はっきり得意と言える局面は、まだありません。' : 'まだ判定できません。'}</p>`}</section>

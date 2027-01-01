@@ -1,8 +1,8 @@
 // Strong and weak situations: where a player's choices fall behind kdens more, or less, than in the rest of their play.
-import { A, decode, replay } from './engine.js?v=663ea2b3';
-import { scoreOf, choiceOf, riskOf, unseen } from './analysis.js?v=663ea2b3';
-import { distances, AIMS } from './yaku.js?v=663ea2b3';
-import { tP, gap, judge, steady } from './stats.js?v=663ea2b3';
+import { A, decode, replay } from './engine.js?v=31b135e8';
+import { valueOf, tiltOf, TILT, riskOf, unseen } from './analysis.js?v=31b135e8';
+import { distances, AIMS } from './yaku.js?v=31b135e8';
+import { tP, normalP, gap, judge, steady } from './stats.js?v=31b135e8';
 
 /** Ways to divide discards (0) and decisions on other players' tiles (1). Every decision is in one group of each division, or in none. */
 export const SPLITS = [
@@ -22,15 +22,19 @@ const first = SPLITS.map((_, s) => SPOTS.findIndex(x => x.s === s));
 /** A tile counts as dangerous when its chance of being won on is at least this. */
 export const DANGER = 0.05;
 
-const value = (x, a) => a >= A.PLAY && a < A.CHI ? scoreOf(x, a - A.PLAY) : choiceOf(x, a)?.[1] ?? null;
+const value = (x, a) => valueOf(x, a)[1];
+/** Points per unit of TILT.k, for an average choice. */
+const PER = 6.2;
+/** Expected points lost against kdens' favourite at one decision, below 0 when yours is estimated higher; null when unknown. */
+export const lossOf = x => { const b = x.t[0][0], p = value(x, x.a), q = value(x, b); return x.a === b ? 0 : p == null || q == null ? null : Math.round((q - p) * 10) / 10; };
 /** A review in short, per decision: [step, your choice, expected points lost or null, highest risk in hand or null,
  *  then for kdens' favourites (best first) and your choice: action, chance with kdens, risk of that discard or null]. */
 export function lean(an) {
   if (an.l) return an.l;                                                       // already short (hands sent to the owner's store)
   return an.d.map(x => {
-    const best = x.t[0][0], a = value(x, x.a), b = value(x, best), list = x.t.some(y => y[0] === x.a) ? x.t : [...x.t, [x.a, x.p]];
+    const best = x.t[0][0], list = x.t.some(y => y[0] === x.a) ? x.t : [...x.t, [x.a, x.p]];
     let risk = null; for (let i = 1; i < (x.r?.length ?? 0); i += 2) risk = Math.max(risk ?? 0, x.r[i]);
-    return [x.k, x.a, x.a === best ? 0 : a == null || b == null ? null : Math.round((b - a) * 10) / 10, risk, ...list.flatMap(([c, p]) => [c, p, c >= A.PLAY && c < A.CHI ? riskOf(x, c - A.PLAY) : null])];
+    return [x.k, x.a, lossOf(x), risk, ...list.flatMap(([c, p]) => [c, p, c >= A.PLAY && c < A.CHI ? riskOf(x, c - A.PLAY) : null])];
   });
 }
 
@@ -95,8 +99,10 @@ export function spots(rules, rec) {
   replay(rules, rec, h => {
     const x = at.get(k++);
     if (!x) return;
-    const [k0, act, loss, risk, best, sure] = x, own = h.phase === 'self', legal = h.options[me];
+    let [k0, act, loss, risk, best, sure] = x; const own = h.phase === 'self', legal = h.options[me];
     if (best === A.HU || act === A.HU || h.phase === 'rob' || (own && h.turn !== me)) return;       // taking a win is another question
+    const tilt = act === best ? 0 : PER * tiltOf(x[x.indexOf(act, 4) + 1], sure);
+    if (loss != null && rec.an.l && !rec.an.c) loss += tilt * TILT.k;                                // sent before the correction
     const turn = h.rivers[me].length, melds = h.packs[me].filter(p => !p.hidden).length, third = n => n < 5 ? 0 : n < 10 ? 1 : 2, set = [];
     if (own) {
       if (best < A.PLAY || best >= A.CHI || act < A.PLAY || act >= A.CHI) return;                    // kongs are too rare to judge
@@ -117,7 +123,7 @@ export function spots(rules, rec) {
       if (chi !== peng) set.push([6, +peng]);
       set.push([7, third(turn)], [8, n <= 1 ? 0 : n === 2 ? 1 : 2], [9, +(melds > 0)]);
     }
-    out.push({ k: k0, turn, kind: own ? 0 : 1, same: act === best, top: sure, act, best, p: x[x.indexOf(act, 4) + 1], loss, diff: act === best ? null : marks(rules, h, me, x), groups: set.map(([s, g]) => first[s] + g) });
+    out.push({ k: k0, turn, kind: own ? 0 : 1, same: act === best, top: sure, act, best, p: x[x.indexOf(act, 4) + 1], loss, tilt, diff: act === best ? null : marks(rules, h, me, x), groups: set.map(([s, g]) => first[s] + g) });
   });
   cache.set(id, out);
   return out;
@@ -246,10 +252,32 @@ export function habits(rules, hs, cluster = h => h, rowsOf = h => spots(rules, h
   for (const o of q) { o.text = o.fan ? null : HABITS[o.i][o.dir > 0 ? 'more' : 'less']; o.cases = pick(o.list[o.dir > 0 ? 0 : 1]); delete o.list; delete o.by; }
   return { n, list: q };
 }
+const has = (r, id) => r.diff?.m[WHERE[id]] ?? 0, fanWay = (r, v) => AIMS.some(f => has(r, 'f' + f) === v), call = (a, ...k) => k.includes(decode(a).k), taken = a => call(a, 'chi', 'peng', 'gang');
+/** Every choice that is not kdens' is of exactly one kind, the first that fits: so the kinds add up to the whole. [name, what it means, test] */
+export const KINDS = [
+  ['チー(kdensは見送り)', '鳴いて手は進みますが、役や待ちの形が狭くなることがあります。', r => r.kind && call(r.act, 'chi') && !taken(r.best)],
+  ['ポン(kdensは見送り)', '順子の役や雀頭をなくしていないかが分かれ目です。', r => r.kind && call(r.act, 'peng', 'gang') && !taken(r.best)],
+  ['見送り(kdensはチー)', '役が見えている手なら、鳴いて早める場面です。', r => r.kind && !taken(r.act) && call(r.best, 'chi')],
+  ['見送り(kdensはポン)', '字牌や端の牌は、見送ると次がなかなか出ません。', r => r.kind && !taken(r.act) && call(r.best, 'peng', 'gang')],
+  ['鳴き方が違った', 'どちらも鳴きましたが、使う牌が違います。', r => r.kind],
+  ['手が遅れる牌を切った', 'kdensの切り方より、聴牌まで1枚以上遠くなりました。', r => has(r, 'slow') > 0],
+  ['kdensより手を急いだ', 'kdensは役や安全のために、いったん手を戻しています。', r => has(r, 'slow') < 0],
+  ['より危ない牌を切った', 'kdensの牌より、放銃率が3ポイント以上高い牌です。', r => has(r, 'risk') > 0],
+  ['より安全な牌を切った', 'kdensの牌より、放銃率が3ポイント以上低い牌です。', r => has(r, 'risk') < 0],
+  ['受け入れの狭い形にした', '手の進みは同じですが、有効牌が25%以上少なくなりました。', r => has(r, 'narrow') > 0],
+  ['受け入れの広い形にした', '有効牌は増えましたが、kdensは別の役や形を見ています。', r => has(r, 'narrow') < 0],
+  ['狙える役から離れた', '速さはほぼ同じですが、kdensが残した役が遠くなりました。', r => fanWay(r, 1)],
+  ['見切られた役を残した', '速さはほぼ同じですが、kdensが見切った役を残しました。', r => fanWay(r, -1)],
+  ['そのほかの打牌', '速さ、安全さ、役のどれもほぼ同じ、細かい違いです。', () => true],
+];
+export const kindOf = r => KINDS.findIndex(k => k[2](r));
 /** What differing from kdens costs, in expected points a hand by the app's own estimates. Kinds and moments are parts of the same total. */
 export function cost(rules, an, of) {
-  const parts = [['打牌', r => !r.kind], ['鳴きの判断', r => r.kind], ['序盤(1〜5巡目)', (r, t) => t < 5], ['中盤(6〜10巡目)', (r, t) => t >= 5 && t < 10], ['終盤(11巡目〜)', (r, t) => t >= 10]], R = [], big = []; let all = 0, est = 0;
-  for (const h of an) { const x = parts.map(() => 0); let s = 0, seen = false; for (const r of spots(rules, h)) { if (r.same) { seen = true; continue; } all++; if (r.loss == null) continue; est++; seen = true; s += r.loss; parts.forEach(([, f], i) => { if (f(r, r.turn)) x[i] += r.loss; }); big.push({ h, r }); } if (seen) R.push([of(h), s, x]); }
-  const g = f => { const o = gap(R.map(x => [x[0], f(x), 1])); return { ...o, p: R.length >= 20 && o.se > 0 ? o.pv : null }; };
-  return { n: R.length, all, est, total: judge([g(x => x[1])], an.length)[0], list: judge(parts.map(([name], i) => ({ name, ...g(x => x[2][i]) })), an.length), big: big.sort((a, b) => b.r.loss - a.r.loss).slice(0, 15) };
+  const parts = [['打牌', r => !r.kind], ['鳴きの判断', r => r.kind], ['序盤(1〜5巡目)', (r, t) => t < 5], ['中盤(6〜10巡目)', (r, t) => t >= 5 && t < 10], ['終盤(11巡目〜)', (r, t) => t >= 10]], R = [], big = [], sorts = KINDS.map(([name, text]) => ({ name, text, times: 0, est: 0, off: 0, hands: new Set(), list: [] })), part = parts.map(() => 0); let all = 0, est = 0, off = 0;
+  for (const h of an) { const x = parts.map(() => 0), y = KINDS.map(() => 0); let s = 0, seen = false; for (const r of spots(rules, h)) { if (r.same) { seen = true; continue; } all++; const q = kindOf(r), o = sorts[q]; o.times++; if (r.loss == null) continue; est++; o.est++; o.hands.add(h); o.list.push({ h, r }); y[q] += r.loss; seen = true; s += r.loss; o.off += r.tilt; off += r.tilt; parts.forEach(([, f], i) => { if (f(r, r.turn)) { x[i] += r.loss; part[i] += r.tilt; } }); big.push({ h, r }); } if (seen) R.push([of(h), s, x, y]); }
+  // the range: chance between hands, and how well the estimates' own lean (TILT) is known
+  const g = (f, w) => { const o = gap(R.map(x => [x[0], f(x), 1])); if (!(o.se > 0)) return { ...o, p: null }; const t = (o.hi - o.me) / o.se, sys = w * TILT.sure / R.length, se = Math.hypot(o.se, sys); return { ...o, se, lo: o.me - t * se, hi: o.me + t * se, pv: 0, p: R.length >= 20 ? normalP(Math.abs(o.me) / se * 1.96 / t) : null }; };
+  const once = l => { const seen = new Set(); return l.filter(c => !seen.has(c.h.id) && seen.add(c.h.id)); };
+  sorts.forEach((o, i) => { Object.assign(o, g(x => x[3][i], o.off)); const l = o.list.sort((a, b) => b.r.loss - a.r.loss); o.each = o.est ? l.reduce((t, c) => t + c.r.loss, 0) / o.est : null; o.up = l.filter(c => c.r.loss < 0).length; o.down = l.filter(c => c.r.loss > 0).length; if (o.hands.size < 10) o.p = null; o.bad = once(l.filter(c => c.r.loss >= 0.5)).slice(0, 3); o.good = once(l.filter(c => c.r.loss <= -0.5).reverse()).slice(0, 3); o.hands = o.hands.size; delete o.list; });
+  return { kinds: judge(sorts, an.length).filter(o => o.times), n: R.length, all, est, total: judge([g(x => x[1], off)], an.length)[0], list: judge(parts.map(([name], i) => ({ name, ...g(x => x[2][i], part[i]) })), an.length), big: big.sort((a, b) => b.r.loss - a.r.loss).slice(0, 15) };
 }

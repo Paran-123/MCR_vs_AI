@@ -1,10 +1,10 @@
 // The owner's page: signs in to the store and shows the report. What protects the data is the store itself (tools/collect.sql):
 // it gives rows to the owner's sign-in only, so this page can be public without showing anything.
-import { STORE } from './collect.js?v=663ea2b3';
-import { Rules } from './engine.js?v=663ea2b3';
-import { cache } from './situ.js?v=663ea2b3';
-import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, prepare, table, places, back, habit, week, DEEP } from './report.js?v=663ea2b3';
-import { pages, sheets, wire } from './owner-pages.js?v=663ea2b3';
+import { STORE } from './collect.js?v=31b135e8';
+import { Rules } from './engine.js?v=31b135e8';
+import { cache } from './situ.js?v=31b135e8';
+import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, prepare, table, places, back, habit, week, DEEP } from './report.js?v=31b135e8';
+import { pages, sheets, wire } from './owner-pages.js?v=31b135e8';
 
 const main = document.getElementById('main'), KEY = 'owner-session', $ = s => main.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
