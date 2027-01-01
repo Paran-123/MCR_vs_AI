@@ -1,6 +1,6 @@
 // What a hand can still become, in numbers: a win needs 8 fan, so the distance to fans that bring them counts, not only the distance to any win.
-import { unseen } from './analysis.js?v=49d92f4f';
-import { distances, AIMS } from './yaku.js?v=49d92f4f';
+import { unseen } from './analysis.js?v=14b7c768';
+import { distances, AIMS } from './yaku.js?v=14b7c768';
 
 const HONOR = t => t >= 27, cap = (x, m) => Math.min(x, m) / m;
 const seen = new WeakMap();   // the discards of one hand lead to the same ready hands again and again
@@ -31,7 +31,7 @@ export function eight(rules, h, me, hand) {
   const w = waiting(rules, h, me, hand, packs);
   if (enough(w, [])) return { n: 0, left: w.reduce((a, [, n, ron, own]) => a + (ron || own >= 8 ? n : 0), 0) };
   const s = w ? 0 : rules.shanten(hand).n, live = (u, used) => unseen(h, me, u) - used.filter(x => x === u).length;
-  const known = new Map(), near = (r, used) => {                               // is there a tile that makes `r` ready with 8 fan?
+  const memo = seen.get(h), known = memo.near ??= new Map(), near = (r, used) => {                               // is there a tile that makes `r` ready with 8 fan?
     const key = String.fromCharCode(...r.slice().sort((a, b) => a - b)) + '/' + used; let y = known.get(key);
     if (y === undefined) known.set(key, y = rules.shanten(r).useful.some(u => live(u, used) > 0 && step(r, u, [...used, u], 0)));
     return y;

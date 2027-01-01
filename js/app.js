@@ -1,17 +1,16 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=49d92f4f';
-import { AI } from './ai.js?v=49d92f4f';
-import { Store } from './store.js?v=49d92f4f';
-import { Models } from './models.js?v=49d92f4f';
-import { eight } from './outlook.js?v=49d92f4f';
-import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=49d92f4f';
-import { compute, matches, describe, wilson } from './stats.js?v=49d92f4f';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=49d92f4f';
-import { AIMS, MEANS } from './yaku.js?v=49d92f4f';
-import { Collect } from './collect.js?v=49d92f4f';
-import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=49d92f4f';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=49d92f4f';
-import { REF } from './ref.js?v=49d92f4f';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=49d92f4f';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=14b7c768';
+import { AI } from './ai.js?v=14b7c768';
+import { Store } from './store.js?v=14b7c768';
+import { Desk } from './desk.js?v=14b7c768';
+import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=14b7c768';
+import { compute, matches, describe, wilson } from './stats.js?v=14b7c768';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=14b7c768';
+import { AIMS, MEANS } from './yaku.js?v=14b7c768';
+import { Collect } from './collect.js?v=14b7c768';
+import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=14b7c768';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=14b7c768';
+import { REF } from './ref.js?v=14b7c768';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=14b7c768';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -38,13 +37,15 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), reviewed = r => complete(r.an), fresh = r => !((r.an?.v ?? 0) >= 5);
-const VERSION = '49d92f4f';   // set by tools/build_site.sh
-let models = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
+const VERSION = '14b7c768';   // set by tools/build_site.sh
+const desk = new Desk(ai);
+let fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
 const collect = new Collect(ls, () => store.list());
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400); }
+const hush = () => $('#toast').classList.remove('on');
 
 // ---------- shell ----------
 const TABS = ['home', 'records', 'stats', 'data'];
@@ -155,7 +156,8 @@ function stripScale(L, n, open, j) {
 /** Style of a box w × h (before turning) centred on x, y. */
 const box = (x, y, w, h, deg) => `style="left:calc(var(--w)*${x.toFixed(3)});top:calc(var(--w)*${y.toFixed(3)});width:calc(var(--w)*${w.toFixed(3)});height:calc(var(--w)*${h.toFixed(3)});rotate:${deg}deg"`;
 addEventListener('resize', () => { if (TABLES.includes(view)) { app.replaceChildren(); refresh(); } });
-function refresh() { ai.setHold(view === 'table' && !!T && T.h.phase !== 'end'); fit();  ({ home, records, stats, data, table: drawTable, review: drawReview })[view](); }
+const live = v => { ai.setHold(v); desk.setHold(v); };
+function refresh() { live(view === 'table' && !!T && T.h.phase !== 'end'); fit();  ({ home, records, stats, data, table: drawTable, review: drawReview })[view](); }
 function sheet(html) { const s = $('#sheet'); s.innerHTML = `<div role="dialog" aria-modal="true">${html}</div>`; s.hidden = false; s.querySelector('button')?.focus({ preventScroll: true }); }
 function closeSheet() { $('#sheet').hidden = true; $('#sheet').innerHTML = ''; }
 
@@ -250,7 +252,7 @@ function announce(t) {
 }
 
 function finished() {
-  ai.setHold(false);
+  live(false);
   const { h, me } = T, g = G.hand;
   if (!g.saved) {
     g.saved = `${g.at.toString(36)}-${G.match.split('-')[1]}-${G.no}`;
@@ -270,26 +272,28 @@ async function catchUp() {
   for (const r of store.list().filter(r => !reviewed(r)).sort((a, b) => fresh(b) - fresh(a) || b.at - a.at)) {
     if (ai.state === 'error') break;
     if (store.recs.get(r.id)?.del) continue;
-    try { await review(r); } catch { /* the next time */ }
+    try { await review(r, true); } catch { /* the next time */ }
   }
-  catchUp.on = false;
+  catchUp.on = false; if (catchUp.hid) { catchUp.hid = false; if (view === 'stats') refresh(); }
 }
 const analysing = new Map();
-async function tools() {
-  if (!models) try { const f = await fetch(new URL('../estimates.bin?v=1', import.meta.url)); if (f.ok) models = new Models(await f.arrayBuffer()); } catch { /* added the next time the hand is opened */ }
-  return { rules, ai, models };
-}
-/** Runs the kdens review in the background, once per hand. */
-function review(rec) {
+/** Runs the kdens review in the background, once per hand. quiet: nobody waits for it, so others go first. */
+function review(rec, quiet) {
   if (reviewed(rec)) return Promise.resolve(rec);
   if (!analysing.has(rec.id)) {
-    const job = { p: 0 };
-    job.promise = tools().then(t => analyze(t, rec, p => { job.p = p; const e = $('#anp'); if (e && e.dataset.id === rec.id) e.style.width = p * 100 + '%'; }))
-      .then(an => { const r = { ...rec, an: clean(an) }; if (WATCH) { tell({ id: rec.id, an: r.an }); return r; } if (!store.recs.get(rec.id)?.del) store.save(r); collect.flush(); return r; })
+    const job = { p: 0, quiet }, late = !fresh(rec);
+    job.promise = desk.review(rec, !!quiet, p => { job.p = p; const e = $('#anp'); if (e && e.dataset.id === rec.id) e.style.width = p * 100 + '%'; }, (d, i, x) => {
+      // what is there already is shown at once
+      job.an = d ? { v: 0, d } : { ...(job.an ?? rec.an), d: (job.an ?? rec.an).d.slice() }; if (!d) job.an.d[i] = { ...job.an.d[i], ...x };
+      if (R?.rec.id !== rec.id || reviewed(R.rec)) return;
+      const none = !R.rec.an; R.rec = { ...rec, an: job.an }; if (view !== 'review') return;
+      if (none) { drawReview(); if (!R.k) jump(1, true); } else if (job.an.d[i]?.k === R.k) drawReviewState();
+    })
+      .then(an => { const r = { ...rec, an: clean(an) }; if (WATCH) { tell({ id: rec.id, an: r.an }); return r; } if (!store.recs.get(rec.id)?.del) store.save(r, late && job.quiet); if (late && job.quiet) catchUp.hid = true; collect.flush(); return r; })
       .finally(() => analysing.delete(rec.id));
     job.promise.catch(() => {});
     analysing.set(rec.id, job);
-  }
+  } else if (!quiet && analysing.get(rec.id).quiet) { analysing.get(rec.id).quiet = false; desk.hurry(rec.id); }
   return analysing.get(rec.id).promise;
 }
 
@@ -352,16 +356,19 @@ function myMelds(h, me) {
   return `<div class="mine" style="--w:calc(var(--hw)*${Math.min(F.land || F.rev ? 0.82 : 0.56, free / (long || 1)).toFixed(3)})">${ks.slice().reverse().map(k => meld(k, me, true)).join('')}</div>`;
 }
 function markSame() { document.querySelectorAll('.t.same').forEach(u => u.classList.remove('same')); if (sel != null) document.querySelectorAll(`.board .t[data-t="${sel}"]`).forEach(u => u.classList.add('same')); }
-/** How far the hand is from being ready with 8 fan; only tiles that lead there are counted. */
-function ahead(h, me, hand) {
-  const { n, left } = eight(rules, h, me, hand);
+/** How far each hand is from being ready with 8 fan; only tiles that lead there are counted. Empty until it is worked out, then the page is drawn again. */
+function ahead(h, me, hands) {
+  const V = view, k = R?.k, l = desk.look(h, me, hands, () => { if (view !== V) return; if (V === 'table') drawTable(); else if (V === 'review' && R?.k === k) drawReviewState(); });
+  return hands.map((_, i) => l ? said(l[i]) : { n: null, text: '' });
+}
+function said({ n, left }) {
   return { n, text: n === 0 ? `聴牌・待ち${left}枚` : left == null ? `${n}向聴以上` : `${n}向聴・有効牌${left}枚` };
 }
 function assistBar(h, me) {
   let hand = h.hands[me].slice();
   if (hand.length % 3 === 2) { if (sel == null) return '<span class="soft">切る牌を選んでください</span>'; hand.splice(hand.indexOf(sel), 1); }
-  const o = ahead(h, me, hand);
-  if (o.n) return `<span>${sel == null ? '' : TILE_JP[sel] + '切り '}${o.text}</span>`;
+  const [o] = ahead(h, me, [hand]);
+  if (o.n !== 0) return `<span>${sel == null ? '' : TILE_JP[sel] + '切り '}${o.text}</span>`;
   const waits = rules.waits(hand).map(t => {
     const base = { last: h.shown[t] === 3, quan: h.quan, seat: me }, fan = self => rules.fan(h.packs[me], hand, t, { ...base, self }).total;
     return { t, left: unseen(h, me, t), ron: fan(false), tsumo: fan(true) };
@@ -448,11 +455,12 @@ function records() {
 
 // ---------- review ----------
 async function openReview(rec, at) {
+  const part = analysing.get(rec.id)?.an; if (part && !reviewed(rec)) rec = { ...rec, an: part };
   R = { rec, k: 0, line: 'real', open: true, back: view === 'table' || view === 'stats' ? view : 'records' };
   build(); go('review');
   if (!reviewed(rec)) {
     if (at != null) { R.k = Math.min(+at, R.steps.length); drawReviewState(); } else if (rec.an) jump(1, true);
-    try { const r = await review(rec); if (R?.rec.id === rec.id) { R.rec = r; build(); if (view === 'review') drawReview(); } }
+    try { const r = await review(rec); if (R?.rec.id === rec.id) { const same = !!R.rec.an?.shadow; R.rec = r; build(); if (view === 'review') same ? drawReviewState() : drawReview(); } }
     catch (e) { toast('検討できませんでした: ' + e.message); }
   } else if (at != null) { R.k = +at; drawReviewState(); }
   else jump(1, true);
@@ -511,11 +519,11 @@ function opinion(h) {
   if (!x) return `<p class="soft">${h.phase === 'self' && h.turn !== me ? WHO[(h.turn - me + 4) % 4] + 'の番です。' : WHO[0] + 'の選択はありません。'}「次の判断」で${WATCH ? WHO[0] : '自分'}の次の選択に、「次のズレ」でkdensと違う手に飛べます。</p>`;
   const list = x.t.slice(0, F.land ? 4 : 5).filter(([, p], i) => i < 3 || p >= 0.005), top = list[0][1];
   if (!list.some(([a]) => a === x.a)) { if (F.land) list.length = Math.min(3, list.length); list.push([x.a, x.p]); }
-  const g = grade(x);
+  const g = grade(x), cuts = list.map(([a]) => decode(a)).filter(d => d.k === 'play').map(d => d.tile), notes = ahead(h, me, cuts.map(t => { const r = h.hands[me].slice(); r.splice(r.indexOf(t), 1); return r; }));
   return `<div class="cand head"><span class="what"><i class="sq"></i>${WHO[0]}: <span class="grade g-${g}">${GR[g]}</span></span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}</div>` + list.map(([a, p]) => {
     const d = decode(a);
     let note = '', taken = null, rr = robOf(x, a), est = null;
-    if (d.k === 'play') { const hand = h.hands[me].slice(); hand.splice(hand.indexOf(d.tile), 1); note = ahead(h, me, hand).text; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); }
+    if (d.k === 'play') { note = notes[cuts.indexOf(d.tile)].text; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); }
     if (x.w || x.c) { est = valueOf(x, a); if (est[1] == null) est = null; }
     if (taken) taken = whole(sum(taken));
     return `<div class="cand ${a === x.a ? 'mine' : ''} ${taken && d.tile === pickOf(x) ? 'pick' : ''}" ${taken ? `data-pick="${d.tile}"` : ''}><span class="what">${actName(a, h)}</span><small>${note.replace('・有効牌', ' ').replace('・待ち', ' ')}${taken && F.land ? `<span>鳴かれ ${taken}</span>` : ''}</small><span class="pk"><i style="width:${p * 100}%"></i><b>${(p * 100).toFixed(p < 0.0995 ? 1 : 0)}%</b></span><em class="wr">${est ? rk(est[0]) : ''}</em><em class="${hot(rr)}">${rr == null ? '' : rk(rr)}</em>${F.land ? '' : `<em class="tk">${taken ?? ''}</em>`}</div>`;
@@ -545,12 +553,12 @@ function drawReview() {
 function toOwn(dir) {
   const k = dir > 0 ? R.mine.find(x => x > R.k) : R.mine.filter(x => x < R.k).pop();
   if (k == null) return toast(dir > 0 ? 'この先に判断はありません' : 'これより前に判断はありません');
-  R.k = k; drawReviewState();
+  R.k = k; hush(); drawReviewState();
 }
 function jump(dir, quiet) {
   const miss = R.rec.an.d.filter(x => grade(x) !== 'match').map(x => x.k), k = dir > 0 ? miss.find(x => x > R.k) ?? (quiet ? miss[0] : undefined) : miss.filter(x => x < R.k).pop();
   if (k == null) return quiet ? undefined : toast(miss.length ? 'この先にkdensと違う手はありません' : '全手がkdensと一致しています');
-  R.k = k; drawReviewState();
+  R.k = k; hush(); drawReviewState();
 }
 
 // ---------- stats ----------
@@ -867,6 +875,7 @@ const DO = {
   import() { $('#file').click(); },
   sync() { store.sync(); },
 };
+document.addEventListener('pointerdown', () => desk.touch(), { passive: true });
 document.addEventListener('click', e => {
   const b = e.target.closest('button,[data-pick]'); if (!b || b.disabled) return;
   const d = b.dataset;

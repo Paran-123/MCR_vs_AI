@@ -24,7 +24,8 @@ export class Store {
     try { await req(this.db.transaction('hands', 'readwrite').objectStore('hands').put(r)); this.localError = null; }
     catch (e) { this.localError = String(e?.message || e); }
   }
-  async save(r) { await this.local(r); this.dirty.add(r.id); this.onChange(); this.flush(); }
+  /** quiet: nothing on the page changes enough to draw it again. */
+  async save(r, quiet) { await this.local(r); this.dirty.add(r.id); if (!quiet) this.onChange(); this.flush(); }
   /** Deletions leave a small marker so another device does not bring the hand back. */
   remove(r) { return this.save(gone(r)); }
   /** Deletes every hand, here and in the cloud. Waits for a running sync so hands from other devices go too. */

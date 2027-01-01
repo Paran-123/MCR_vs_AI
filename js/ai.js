@@ -1,5 +1,5 @@
 // kdens3 = mean of the three students' softmax over the legal moves, argmax to play.
-import { softmax } from './net-core.js?v=49d92f4f';
+import { softmax } from './net-core.js?v=14b7c768';
 const at = p => new URL(p, import.meta.url).href;
 const files = [0, 1, 2].map(i => new URL(`../weights/kdens${i}.z`, import.meta.url).href);
 
@@ -13,7 +13,7 @@ export class AI {
     this.state = 'loading'; this.error = null; this.progress = [0, 0, 0];
     this.workers?.forEach(w => w.terminate());
     this.loading = Promise.all(files.map((url, i) => new Promise((ok, no) => {
-      const w = new Worker(new URL('./worker.js?v=49d92f4f', import.meta.url), { type: 'module' });
+      const w = new Worker(new URL('./worker.js?v=14b7c768', import.meta.url), { type: 'module' });
       (this.workers ??= [])[i] = w;
       w.onerror = e => no(new Error(e.message || 'AIを起動できませんでした'));
       w.onmessage = ({ data }) => {
@@ -64,9 +64,7 @@ export class AI {
   }
   /** Forget guesses that did not come true. */
   dropGuesses() { this.queue[1] = this.queue[1].filter(j => j.left > j.todo.length || (this.cache.delete(j.key), false)); }
-  setHold(v) { this.hold = v; if (!v) { this.pump(); this.freed?.forEach(f => f()); this.freed = null; } }
-  /** Resolves when no live hand needs the processor. */
-  free() { return this.hold ? new Promise(ok => (this.freed ??= []).push(ok)) : Promise.resolve(); }
+  setHold(v) { this.hold = v; if (!v) { this.pump(); } }
   /** Every idle student takes the most urgent observation it has not seen yet; the students do not wait for each other. */
   pump() {
     if (this.state !== 'ready') return;

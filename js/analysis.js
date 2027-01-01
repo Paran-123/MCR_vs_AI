@@ -1,8 +1,8 @@
 // Review of a finished hand: kdens' opinion on every decision, how the hand is likely to end, how dangerous each
 // discard is, and the same walls played by kdens in your seat.
-import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=49d92f4f';
-import { outlook } from './outlook.js?v=49d92f4f';
-import { features } from './calls.js?v=49d92f4f';
+import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=14b7c768';
+import { outlook } from './outlook.js?v=14b7c768';
+import { features } from './calls.js?v=14b7c768';
 
 const r3 = x => Math.round(x * 1000) / 1000, r4 = x => Math.round(x * 10000) / 10000;
 
@@ -63,8 +63,12 @@ export const afterKong = f => f.options[f.turn].filter(a => a === A.HU || (a >= 
 export const AN_V = 7;
 /** Nothing left to compute. */
 export const complete = an => (an?.v ?? 0) >= AN_V;
-/** tools: {rules, ai, models}. A review made by an older version is completed, not repeated: kdens' opinions and its own game stay. */
-export async function analyze({ rules, ai, models }, rec, onProgress = () => {}) {
+/** Lets waiting messages in. (A timer would add 4 ms of nothing each time.) */
+const line = [], pipe = globalThis.setImmediate ? null : new MessageChannel(); if (pipe) pipe.port1.onmessage = () => line.shift()();
+const pause = () => new Promise(ok => { if (pipe) { line.push(ok); pipe.port2.postMessage(0); } else setImmediate(ok); });
+/** tools: {rules, ai, models}. A review made by an older version is completed, not repeated: kdens' opinions and its own game stay.
+ *  onPart(d): kdens' opinions are there; onPart(null, i, x): numbers for decision i. */
+export async function analyze({ rules, ai, models }, rec, onProgress = () => {}, onPart = () => {}) {
   const jobs = [], me = rec.seat;
   replay(rules, rec, (h, c) => {
     const legal = h.options[me];
@@ -100,11 +104,11 @@ export async function analyze({ rules, ai, models }, rec, onProgress = () => {})
       console.warn(e); return 1;
     }
   };
-  // The numbers the small networks need are worked out here, a little at a time so that the screen stays free.
+  // The numbers the small networks need are worked out here, a little at a time so that whoever runs this hears its messages.
   let since = performance.now();
   const turn = async () => {
     await ai.free?.();
-    if (performance.now() - since > 8) { await new Promise(ok => setTimeout(ok)); since = performance.now(); }
+    if (performance.now() - since > 8) { await pause(); since = performance.now(); }
   };
   const estimate = async d => {
     const states = new Map(d.map(x => [x.k, null])), r1 = x => Math.round(x * 10) / 10;
@@ -153,15 +157,16 @@ export async function analyze({ rules, ai, models }, rec, onProgress = () => {})
         x.r = tiles.flatMap((t, n) => [t, r4(q[n])]); x.w = []; x.e = [];
         list.forEach((t, n) => { const p = riskOf(x, t); x.w.push(t, r3((1 - p) * os[n].p[0])); x.e.push(t, r1((1 - p) * os[n].score + p * models.loss)); });
         x.m = models.calls(rows, h, me, tiles).flatMap((p, n) => [tiles[n], ...p.map(r3)]);
+        onPart(null, i, { ...x });
       })();
       const [cs] = await Promise.all([Promise.all(picks.filter(a => !cut(a)).map(a => choice(h, a))), own]);
       x.c = cs.flatMap(c => [c.a, c.w, c.e]);
       const kongs = cs.filter(c => c.q != null); if (kongs.length) x.q = kongs.flatMap(c => [c.a, r4(c.q)]);
-      return x;
+      onPart(null, i, x); return x;
     });
     d.forEach((x, i) => Object.assign(x, made[i]));
   };
-  const [d, shadow, v] = await Promise.all([choices, old ?? play(), choices.then(estimates)]);
+  const [d, shadow, v] = await Promise.all([choices, old ?? play(), choices.then(d => { if (!same) onPart(d.map(x => ({ ...x }))); return estimates(d); })]);
   return v === 1 && same ? same : { v, d, shadow };
 }
 const lookup = (l, t) => { if (l) for (let i = 0; i < l.length; i += 2) if (l[i] === t) return l[i + 1]; return null; };
