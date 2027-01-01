@@ -1,10 +1,10 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=8216e551';
-import { spots } from './situ.js?v=8216e551';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=8216e551';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText } from './view.js?v=8216e551';
-import { week, back, habit, need, people, duel, KEEP, DEEP } from './report.js?v=8216e551';
+import { decode, replay } from './engine.js?v=26fb235d';
+import { spots } from './situ.js?v=26fb235d';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=26fb235d';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText } from './view.js?v=26fb235d';
+import { week, back, habit, need, people, duel, KEEP, DEEP } from './report.js?v=26fb235d';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -87,6 +87,8 @@ function findings(V) {
   return `<ul class="says">${out}</ul>${calm.length ? `<p class="small soft">はっきりした違いがまだ無い項目: ${calm.join('、')}</p>` : ''}`;
 }
 const ROOM = 270000;   // hands until tools/collect.sql takes no more (400 MB at about 1.45 KB each, measured)
+/** Hands whose player closed the app before the review was finished. */
+const undone = V => { const n = V.todo.filter(h => !V.who || V.names.get(h.player) === V.who).length, t = V.todo.length; return !t || !n && !V.working ? '' : `<div class="undone"><p>${V.working ? `<b id="work" role="status">${V.working}</b>` : `<b>まだ検討されていない局が${num(n)}局</b>あります。`}</p>${V.working ? '' : `<button id="dowork" class="pri">${n < t ? `全員の分(${num(t)}局)を` : 'まとめて'}検討する</button>`}${V.failed ? `<p class="err">${String(V.failed).replace(/[<>&]/g, '')}</p>` : ''}${small('打った人が、検討が終わる前にアプリを閉じた局です。この端末のkdensが1局あたり数秒で検討し、結果を保存します。終わるまでこのページを開いておいてください。')}</div>`; };
 function trust(V) {
   const S = V.strength, U = S.U, n = S.n, g = [[n >= 300, '300局以上', `${num(n)}局`], [U.k >= 30, '30人以上', `${U.k}人`], [U.eff >= 15, '特定の人に偏らない', `実質${U.eff.toFixed(1)}人分`], [n > 0 && S.reviewed / n >= 0.6, '6割以上が検討済み', n ? pc(S.reviewed / n, 0) : '–']];
   return sec('データの量', g.every(x => x[0]) ? '細かい違いまで判定できる量があります。' : 'まだ足りない所があります。足りない間は「まだ分からない」が多く出ます。', `<ul class="goals">${g.map(([ok, t, v]) => `<li><span class="${ok ? 'ok' : 'no'}">${ok ? '十分' : '不足'}</span>${t}<b>${v}</b></li>`).join('')}<li><span class="${V.stored < ROOM * 0.8 ? 'ok' : 'no'}">${V.stored < ROOM * 0.8 ? '余裕あり' : '残りわずか'}</span>保存場所(約${num(ROOM / 1e4)}万局まで)<b>${num(V.stored)}局</b></li></ul>${V.bad ? small(`ルールどおりに再現できず、除いた対局が${V.bad}局あります。`) : ''}${small('同意して送った人の分だけです。同意しなかった人は打ち方が違うかもしれないので、「利用者全員」の結果とは言い切れません。')}`);
@@ -97,7 +99,7 @@ const count = (V, d) => { const by = new Map(); for (const h of V.hs) { const k 
 export const pages = {
   top(V) {
     if (!V.hs) return WAIT; const d = V.daily, now = d.at(-1), tot = d.reduce((t, x) => t + x.n, 0), hs = V.hs;
-    return tiles([tile('今日の訪問', num(now.n) + '台', `うち初めて${now.fresh}台`), tile('訪問の合計', num(tot) + '台', `1日平均${(tot / d.length).toFixed(1)}台`), tile('打った人', num(new Set(hs.map(h => h.player)).size) + '人', '同意した人だけ'), tile('集まった対局', num(hs.length) + '局', `検討済み${num(hs.filter(h => h.an).length)}局`)])
+    return undone(V) + tiles([tile('今日の訪問', num(now.n) + '台', `うち初めて${now.fresh}台`), tile('訪問の合計', num(tot) + '台', `1日平均${(tot / d.length).toFixed(1)}台`), tile('打った人', num(new Set(hs.map(h => h.player)).size) + '人', '同意した人だけ'), tile('集まった対局', num(hs.length) + '局', `検討済み${num(hs.filter(h => h.an).length)}局`)])
       + sec('いま言えること', '', findings(V) + small(`見出しを押すと、くわしいページに移ります。${go('method', '判定のしかた')}`)) + sec('1人ずつ見る', '', peopleLinks(V)) + (V.strength ? trust(V) : '');
   },
   visits(V) {
@@ -185,7 +187,7 @@ export const pages = {
       + sec('いま言えること', '', findings(V)) + sec('ほかのプレイヤーとの違い', V.versus && !top2(V.versus).length ? 'ほかの人との違いは、まだ見つかっていません。' : '', V.versus ? `<ul>${top2(V.versus).map(x => `<li>${says(x, 'ほかの人')}</li>`).join('')}</ul><p>${go(V.who + '-style', '打ち方のくわしい比較 ›')}</p>` : WAIT)
       + sec('打つ時間', '', heat(hs)) + sec('最近の対局', '', handRows(V, [...hs].reverse().slice(0, 10)) + `<p>${go(V.who + '-hands', `全部の対局(${n}局) ›`)}</p>`);
   },
-  my_hands(V) { const hs = V.hs; if (!hs) return WAIT; const l = [...hs].reverse(); return sec(V.who + 'の対局', `新しい順に${num(l.length)}局です。日時を押すと、その局のくわしいページに移ります。`, handRows(V, l.slice(0, 100)) + Array.from({ length: Math.ceil(l.length / 100) - 1 }, (_, i) => `<details><summary>${(i + 1) * 100 + 1}〜${Math.min(l.length, (i + 2) * 100)}局目</summary>${handRows(V, l.slice((i + 1) * 100, (i + 2) * 100))}</details>`).join('') + '<button data-csv="1">この一覧をCSVで保存</button>'); },
+  my_hands(V) { const hs = V.hs; if (!hs) return WAIT; const l = [...hs].reverse(); return undone(V) + sec(V.who + 'の対局', `新しい順に${num(l.length)}局です。日時を押すと、その局のくわしいページに移ります。`, handRows(V, l.slice(0, 100)) + Array.from({ length: Math.ceil(l.length / 100) - 1 }, (_, i) => `<details><summary>${(i + 1) * 100 + 1}〜${Math.min(l.length, (i + 2) * 100)}局目</summary>${handRows(V, l.slice((i + 1) * 100, (i + 2) * 100))}</details>`).join('') + '<button data-csv="1">この一覧をCSVで保存</button>'); },
   hand(V) {
     const h = V.all.find(x => x.id === V.id); if (!h) return '<p class="soft">この対局は見つかりません。</p>';
     const who = V.names.get(h.player), q = h.an ? spots(V.rules, h) : [], at = new Map(q.filter(x => !x.same).map(x => [x.k, x])), seen = []; let k = 0;

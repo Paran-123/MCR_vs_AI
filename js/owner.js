@@ -1,10 +1,10 @@
 // The owner's page: signs in to the store and shows the report. What protects the data is the store itself (tools/collect.sql):
 // it gives rows to the owner's sign-in only, so this page can be public without showing anything.
-import { STORE } from './collect.js?v=8216e551';
-import { Rules } from './engine.js?v=8216e551';
-import { cache, brief } from './situ.js?v=8216e551';
-import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, prepare, table, places, back, habit, week, DEEP } from './report.js?v=8216e551';
-import { pages, sheets, wire } from './owner-pages.js?v=8216e551';
+import { STORE, parcel } from './collect.js?v=26fb235d';
+import { Rules } from './engine.js?v=26fb235d';
+import { cache, brief } from './situ.js?v=26fb235d';
+import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, prepare, table, places, back, habit, week, DEEP } from './report.js?v=26fb235d';
+import { pages, sheets, wire } from './owner-pages.js?v=26fb235d';
 
 const main = document.getElementById('main'), KEY = 'owner-session', $ = s => main.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -98,7 +98,7 @@ let done = new Map(), stale = new Map(), at0 = '', shown = '';
 const key = w => days + '|' + w;
 const spot = new Map(); let clicked = false, inside = false;
 addEventListener('scroll', () => { spot.set(at0, scrollY); }, { passive: true });
-main.addEventListener('click', e => { if (e.target.closest('a[href^="#"]')) clicked = inside = true; });
+main.addEventListener('click', e => { if (e.target.closest('#dowork')) watch.work(); if (e.target.closest('a[href^="#"]')) clicked = inside = true; });
 addEventListener('hashchange', () => { if (!all) return; at0 = location.hash; const y = clicked && !here().open ? 0 : spot.get(at0) ?? 0; clicked = false; show(); scrollTo(0, y); });
 function frame() {
   main.innerHTML = `<header><div class="head"><h1><a href="#">管理サイト</a></h1><div><select id="days" aria-label="期間">${[[0, '全期間'], [90, '直近90日'], [30, '直近30日'], [7, '直近7日']].map(([v, n]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${n}</option>`).join('')}</select><button id="again">更新</button></div></div><p id="bad" class="err small" role="alert" hidden></p></header><nav id="nav"></nav><div id="body"></div><footer class="bar"><p id="at" class="small soft"></p><button id="out">ログアウト</button></footer>`;
@@ -131,7 +131,7 @@ async function show() {
 /** Everything a page may look at. */
 function view() {
   const at = here(), R = done.get(key(at.who)), old = stale.get(key(at.who));
-  return { ...(R?.done || !old?.done ? R ?? {} : old), ...at, all, names, rules, bad, stored: rows.size, days, today: today(), daily: span(), visits, TABS, FOLK, MINE, $ };
+  return { ...(R?.done || !old?.done ? R ?? {} : old), ...at, all, names, rules, bad, stored: rows.size, todo: watch.todo(), working: watch.said(), failed: watch.err, days, today: today(), daily: span(), visits, TABS, FOLK, MINE, $ };
 }
 function draw() {
   if (!$('#body') || !all) return;
@@ -166,27 +166,44 @@ async function remember() {
 }
 // The full review: the app's own screen in a frame (app.js, WATCH). Players send a review in short only, so kdens works the rest out here, once per hand.
 const watch = (() => {
-  const DB = 'owner-reviews'; let box = null, ready = false, now = null;
+  const DB = 'owner-reviews'; let box = null, ready = false, now = null, job = null;
   const open = () => new Promise((ok, no) => { const q = indexedDB.open(DB, 1); q.onupgradeneeded = () => q.result.createObjectStore('an'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
   const get = async id => { try { const d = await open(), q = d.transaction('an').objectStore('an').get(id), v = await new Promise(r => { q.onsuccess = () => r(q.result); q.onerror = () => r(); }); d.close(); return v; } catch { /* worked out again */ } };
   const put = async (id, an) => { if (session) try { const d = await open(), t = d.transaction('an', 'readwrite'); t.objectStore('an').put(an, id); await new Promise(r => { t.oncomplete = t.onerror = t.onabort = r; }); d.close(); } catch { /* ditto */ } };
   const post = async () => {
     const me = now; if (!ready || !me) return; const { h, at } = me, an = await get(h.id) ?? brief(h.an); if (now !== me) return;
-    const { id, match, no, len, at: day, quan, seat, walls, moves, result } = h;
-    box.contentWindow.postMessage({ show: { name: names.get(h.player), at: at === 'all' ? null : +at, rec: JSON.parse(JSON.stringify({ id, match, no, len, at: day, quan, seat, walls, moves, result, an })) } }, location.origin);
+    box.contentWindow.postMessage({ show: { name: names.get(h.player), at: at === 'all' ? null : +at, rec: plain(h, an) } }, location.origin);
+  };
+  const plain = ({ id, match, no, len, at, quan, seat, walls, moves, result }, an) => JSON.parse(JSON.stringify({ id, match, no, len, at, quan, seat, walls, moves, result, an }));
+  const frame = () => { box = document.createElement('iframe'); box.title = '検討'; box.id = 'watch'; box.src = new URL('../index.html' + VERQ + '#watch', import.meta.url); document.body.append(box); };
+  const open1 = h => !rows.get(h.player + h.id)?.data.an;
+  // A review the player's device never finished goes to the store in the short form that device would have sent.
+  const file = (h, an) => ask('/rest/v1/rpc/send', { method: 'POST', body: JSON.stringify({ player: h.player, hands: [parcel({ ...rows.get(h.player + h.id).data, an })] }) });
+  const next = () => {
+    if (!job || !ready) return; const e = $('#work'); job.h = job.l[job.i];
+    if (!job.h) { job = null; load(true); return; }
+    if (e) e.textContent = said(); box.contentWindow.postMessage({ work: plain(job.h) }, location.origin);
+  };
+  const said = () => job ? `検討しています… ${job.i + 1} / ${job.l.length}局` : '';
+  const got = async m => {
+    const h = job?.h?.id === m.id ? job.h : now?.h.id === m.id ? now.h : null; if (!h) return;
+    try { if (m.fail) throw new Error(m.fail); put(h.id, m.an); if (open1(h)) await file(h, m.an); } catch (x) { if (job?.h === h) { job = null; watch.err = `検討を中断しました: ${x.message}`; if (all) draw(); } return; }
+    if (job?.h === h) { job.i++; next(); }
   };
   addEventListener('message', e => {
     const m = box && e.source === box.contentWindow && e.origin === location.origin && e.data?.kdens; if (!m) return;
-    if (m.ready) { ready = true; post(); } else if (m.an) put(m.id, m.an); else if (m.close) inside ? history.back() : location.replace('#hand-' + now.h.id);
+    if (m.ready) { ready = true; post(); next(); } else if (m.an || m.fail) got(m); else if (m.close) inside ? history.back() : location.replace('#hand-' + now.h.id);
   });
   return {
     show(h, at) {
       document.body.classList.toggle('watching', !!h); if (!h) { now = null; return; }
       if (now?.h.id === h.id && now.at === at) return; now = { h, at };
       if (box) { box.focus(); return post(); }
-      box = document.createElement('iframe'); box.title = '検討'; box.id = 'watch'; box.src = new URL('../index.html' + VERQ + '#watch', import.meta.url); document.body.append(box);
+      frame();
     },
-    end() { box?.remove(); box = null; ready = false; now = null; document.body.classList.remove('watching'); try { indexedDB.deleteDatabase(DB); } catch { /* none */ } },
+    err: '', said, todo: () => all.filter(open1),
+    work() { const l = all.filter(open1).sort((a, b) => b.at - a.at); if (job || !l.length) return; watch.err = ''; job = { l, i: 0 }; draw(); if (box) next(); else frame(); },
+    end() { box?.remove(); box = null; ready = false; now = null; job = null; document.body.classList.remove('watching'); try { indexedDB.deleteDatabase(DB); } catch { /* none */ } },
   };
 })();
 if (top !== self) main.textContent = 'このページは、ほかのサイトの中では開けません。';   // nobody can lay it under a page of their own

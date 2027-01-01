@@ -1,16 +1,16 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=8216e551';
-import { AI, Risk } from './ai.js?v=8216e551';
-import { Store } from './store.js?v=8216e551';
-import { Calls } from './calls.js?v=8216e551';
-import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=8216e551';
-import { compute, matches, describe, wilson } from './stats.js?v=8216e551';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=8216e551';
-import { AIMS, MEANS } from './yaku.js?v=8216e551';
-import { Collect } from './collect.js?v=8216e551';
-import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=8216e551';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=8216e551';
-import { REF } from './ref.js?v=8216e551';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=8216e551';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=26fb235d';
+import { AI, Risk } from './ai.js?v=26fb235d';
+import { Store } from './store.js?v=26fb235d';
+import { Calls } from './calls.js?v=26fb235d';
+import { analyze, grade, summary, riskOf, valueOf, robOf, callsOf, Outcome, complete, unseen } from './analysis.js?v=26fb235d';
+import { compute, matches, describe, wilson } from './stats.js?v=26fb235d';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=26fb235d';
+import { AIMS, MEANS } from './yaku.js?v=26fb235d';
+import { Collect } from './collect.js?v=26fb235d';
+import { compare, flow, pace, groups, growth, luck, choices, seats } from './deep.js?v=26fb235d';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText } from './view.js?v=26fb235d';
+import { REF } from './ref.js?v=26fb235d';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=26fb235d';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -37,7 +37,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), risk = new Risk(ai), reviewed = r => complete(r.an);
-const VERSION = '8216e551';   // set by tools/build_site.sh
+const VERSION = '26fb235d';   // set by tools/build_site.sh
 let outcomeNet = null, callsNet = null, fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
@@ -254,6 +254,16 @@ function finished() {
 }
 const clean = r => JSON.parse(JSON.stringify(r));
 
+/** Reviews that were cut off, because the page was closed or the phone put it to sleep for good, go on the next time it is open. */
+async function catchUp() {
+  if (catchUp.on) return; catchUp.on = true;
+  for (const r of store.list().filter(r => !((r.an?.v ?? 0) >= 5)).sort((a, b) => b.at - a.at)) {
+    if (ai.state === 'error') break;
+    if (store.recs.get(r.id)?.del) continue;
+    try { await review(r); } catch { /* the next time */ }
+  }
+  catchUp.on = false;
+}
 const analysing = new Map();
 async function tools() {
   if (!outcomeNet) try { const f = await fetch(new URL('../outcome.bin?v=5', import.meta.url)); if (f.ok) outcomeNet = new Outcome(await f.arrayBuffer()); } catch { /* reviewed without it */ }
@@ -892,7 +902,7 @@ try {
   if (WATCH) {
     await art; ai.load().catch(() => {});
     addEventListener('message', e => {
-      const m = e.source === parent && e.origin === location.origin && e.data?.show; if (!m) return;
+      const d = e.source === parent && e.origin === location.origin && e.data, m = d?.show; if (d?.work) review(d.work).catch(x => tell({ id: d.work.id, fail: x.message })); if (!m) return;
       WHO[0] = m.name; openReview(m.rec, m.at).catch(x => toast(x.message));
     });
     app.innerHTML = ''; tell({ ready: true });
@@ -902,8 +912,8 @@ try {
   let v = 'home'; try { v = sessionStorage.getItem('view') || 'home'; } catch { /* ok */ }
   if (G && v === 'table') openHand(); else go(TABS.includes(v) ? v : 'home');
   const greet = () => { collect.visit(); notice(); collect.flush(); };
-  greet();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { update(); greet(); } });
+  greet(); catchUp();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { update(); greet(); catchUp(); } });
   }
 } catch (e) {
   app.innerHTML = `<p class="boot">起動できませんでした。<br>${esc(e.message)}<br><br>iOS 16.4以降のSafari、または新しいChromeで開いてください。</p>`;

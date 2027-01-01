@@ -1,10 +1,10 @@
 // What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
 // Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
-import { Hand, unpackWalls } from './engine.js?v=8216e551';
-import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=8216e551';
-import { FAN_JP, FAN_PT } from './tiles.js?v=8216e551';
-import { METRICS, FLOW, pace } from './deep.js?v=8216e551';
-import { situations, spots, habits, cost, ready, SPOTS, sound } from './situ.js?v=8216e551';
+import { Hand, unpackWalls } from './engine.js?v=26fb235d';
+import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=26fb235d';
+import { FAN_JP, FAN_PT } from './tiles.js?v=26fb235d';
+import { METRICS, FLOW, pace } from './deep.js?v=26fb235d';
+import { situations, spots, habits, cost, ready, SPOTS, sound } from './situ.js?v=26fb235d';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */
