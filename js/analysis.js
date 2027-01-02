@@ -1,8 +1,8 @@
 // Review of a finished hand: kdens' opinion on every decision, how the hand is likely to end, how dangerous each
 // discard is, and the same walls played by kdens in your seat.
-import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=ff008eb6';
-import { outlook } from './outlook.js?v=ff008eb6';
-import { features } from './calls.js?v=ff008eb6';
+import { Hand, replay, unpackWalls, A, decode } from './engine.js?v=f80e92f2';
+import { outlook } from './outlook.js?v=f80e92f2';
+import { features } from './calls.js?v=f80e92f2';
 
 const r3 = x => Math.round(x * 1000) / 1000, r4 = x => Math.round(x * 10000) / 10000;
 

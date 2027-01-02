@@ -4,7 +4,7 @@ export class Desk {
   constructor(ai) { this.ai = ai; this.jobs = new Map(); this.seq = 0; this.kept = new Map(); this.hold = false; }
   start() {
     if (this.w) return;
-    const w = this.w = new Worker(new URL('./reviewer.js?v=ff008eb6', import.meta.url), { type: 'module' });
+    const w = this.w = new Worker(new URL('./reviewer.js?v=f80e92f2', import.meta.url), { type: 'module' });
     w.onerror = e => { w.terminate(); this.w = null; const l = [...this.jobs.values()]; this.jobs.clear(); l.forEach(j => j.no(new Error(e.message || '検討を始められませんでした'))); };
     w.onmessage = ({ data: d }) => {
       if (d.ask) return this.ai.probs(...d.probs, 2).then(p => w.postMessage({ answer: d.ask, p }), e => w.postMessage({ answer: d.ask, error: e.message }));

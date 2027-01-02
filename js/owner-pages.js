@@ -1,10 +1,11 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=ff008eb6';
-import { spots } from './situ.js?v=ff008eb6';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=ff008eb6';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts } from './view.js?v=ff008eb6';
-import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=ff008eb6';
+import { decode, replay } from './engine.js?v=f80e92f2';
+import { spots } from './situ.js?v=f80e92f2';
+import { LEN, LENS } from './stats.js?v=f80e92f2';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=f80e92f2';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts } from './view.js?v=f80e92f2';
+import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=f80e92f2';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -136,7 +137,7 @@ function aiWays(V) {
 }
 function aiFar(V) {
   const A = V.ai; if (!A) return WAIT; const n = x => `${num(x.n)}局${x.n >= 16 ? `<small>${x.n / 16}一荘</small>` : ''}`, me = V.who || '人';
-  return (A.ahead.length ? grid(['長さ', '回数', 'kdensより上', '95%の範囲'], A.ahead.map(x => [x.len + '局', num(x.n), pc(x.diff, 0), x.n < 10 ? '回数不足' : clip(x)])) + small(`最後まで打った対局で、同じ卓のkdens 1人ずつと点を比べた結果です(同点は半分)。50%なら互角です。`) : small('最後まで打った対局がまだありません。'))
+  return (A.ahead.length ? grid(['長さ', '回数', 'kdensより上', '95%の範囲'], A.ahead.map(x => [LEN[x.len], num(x.n), pc(x.diff, 0), x.n < 10 ? '回数不足' : clip(x)])) + small(`最後まで打った対局で、同じ卓のkdens 1人ずつと点を比べた結果です(同点は半分)。50%なら互角です。`) : small('最後まで打った対局がまだありません。'))
     + (A.far ? `<h3>いまの推定の強さで打ち続けたら</h3>` + grid(['局数', 'kdensより上', '95%の範囲'], A.far.map(x => [n(x), pc(x.est, 0), clip(x)])) + small(`${me}が、同じ卓のkdens 1人より点が上になる確率です。1局だけでは強さの差はほとんど出ず、たくさん打つほど強い方が上になります。範囲は、強さの推定の誤差から来るものです。`) : '');
 }
 const aiPeople = V => { const A = V.ai; if (!A) return WAIT; if (!A.people?.length) return small('5局以上打った人が2人になると表示します。'); const row = x => ({ name: V.names.get(x.id), to: V.names.get(x.id) + '-power', sub: `${x.n}局`, est: x.est, lo: x.lo, hi: x.hi, text: `${pc(x.p, 0)}<small>${sg(x.est)}点</small>` }), l = A.people; return forest(l.slice(0, 15).map(row), 1, '点') + (l.length > 15 ? `<details class="cut"><summary>残りの${l.length - 15}人</summary>${forest(l.slice(15, 200).map(row), 1, '点')}</details>` : '') + small('右の%は、その人がkdensより強い確率です。点は1局あたりで、牌の運と局数の少なさを差し引いてあります。0がkdensと互角です。'); };
@@ -154,7 +155,7 @@ export const pages = {
     return sec('日ごとの訪問', weekText(V), legend('初めて', '2回目以降') + fig('fv', '日ごとに訪れた端末の数', e => columns(e, d, q => `${q.day} ${q.n}台(初めて ${q.fresh}、2回目以降 ${q.n - q.fresh})`)), grid(['日', '訪問', '初めて', '2回目以降', '打った人', '対局'], d.slice(-60).reverse().map(x => [x.day, x.n, x.fresh, x.n - x.fresh, by.get(x.day)?.p ?? 0, by.get(x.day)?.n ?? 0])) + small('同じ端末は1日1回だけ数えます。ブラウザのデータを消した人や別の端末は、初めてとして数えます。増減は今日を除く丸1日どうしで比べ、日ごとのばらつきの大きさも計算に入れています。日付は日本時間です。'))
       + sec('日ごとの対局', `${d.length}日間で${num(hs.length)}局、1日平均${(hs.length / d.length).toFixed(1)}局です。`, fig('fh', '日ごとの対局数', e => columns(e, g, q => `${q.day} ${q.n}局(${q.p}人)`)))
       + sec('また打ちに来ているか', '', tiles([tile('7日以内にまた打つ割合', pc(a7?.r, 0), rg(a7)), tile('30日以内にまた打つ割合', pc(a30?.r, 0), rg(a30))]) + (L.length > 2 ? fig('fk', '最初の対局からの日数と、また打った人の割合', e => lines(e, { x: L.map(x => x.d), me: L.map(x => x.r * 100), lo: L.map(x => x.lo * 100), hi: L.map(x => x.hi * 100), unit: '%', say: i => `${L[i].d}日以内: ${pc(L[i].r, 0)}(95%の範囲 ${pc(L[i].lo, 0)}〜${pc(L[i].hi, 0)}、対象${L[i].left}人)` })) : '') + small(`横は最初に打った日からの日数です。まだ日数がたっていない人の分も正しく扱う方法(カプラン・マイヤー法)で計算しています。対象は同意した${K.k}人です。`))
-      + sec('打ち方の長さ', '', tiles([tile('1日に打つ局数', H.mid == null ? '–' : H.mid + '局', H.top == null ? '' : `真ん中の人。多い人(上位1割)は${H.top}局以上`), tile('4局・16局を最後まで', pc(H.done.r, 0), H.done.n ? `${H.done.n}回中${H.done.k}回` : 'まだありません')]) + grid(['対局の長さ', '局数', '割合'], ['1局', '4局', '16局'].map((n, i) => [n, num(H.lens[i]), pc(hs.length ? H.lens[i] / hs.length : null, 0)])))
+      + sec('打ち方の長さ', '', tiles([tile('1日に打つ局数', H.mid == null ? '–' : H.mid + '局', H.top == null ? '' : `真ん中の人。多い人(上位1割)は${H.top}局以上`), tile('最後まで打った割合', pc(H.done.r, 0), H.done.n ? `${H.done.n}回中${H.done.k}回` : 'まだありません')]) + grid(['対局の長さ', '局数', '割合'], LENS.map((n, i) => n === 4 && !H.lens[i] ? null : [LEN[n], num(H.lens[i]), pc(hs.length ? H.lens[i] / hs.length : null, 0)]).filter(Boolean)))
       + (hs.length ? sec('よく打たれる時間', '色が明るいほど対局が多い時間です(日本時間、3時間ごと)。', heat(hs)) : '');
   },
   power(V) {
@@ -172,7 +173,7 @@ export const pages = {
       + sec('打つほど強くなっているか', L.diff == null ? V.who ? '1人だけでは運と区別できないので、全員のページでだけ判定します。' : '15局以上打った人が8人になると判定できます。' : `局数が2倍になるごとに、1局あたり${sg(L.diff)}点変わっています(95%の範囲 ${sg(L.lo)}〜${sg(L.hi)})。${L.level === 'sure' || L.level === 'hint' ? `<b>${L.diff > 0 ? '上達している' : '下がっている'}ようです。</b>${badge(L.level)}` : '上達しているとも、していないとも、まだ言えません。'}`)
       + (V.who ? '' : sec('強さと結び付いている打ち方', !K ? '分析中…' : K.list ? '' : `20局以上打った人が12人になると分析できます(いま${K.k}人)。`, K?.list ? forest(K.list.map(x => ({ name: x.name, sub: x.k + '人', est: x.r ?? null, level: x.level })), 2) + small('右ほど、その傾向が強い人ほど成績が良いという関係です。一緒に動いているだけで、原因とは限りません。同じ局の偶然で関係が出ないよう、別々の局の成績と比べています。') : ''))
       + sec('席・長さ・時間帯・曜日', top2(S.cuts).length ? '' : '成績がはっきり変わる条件は、見つかっていません。', S.cuts.map(c => `<details class="cut"><summary>${c.name}${badge(c.level)}</summary>${forest(c.rows.map(x => ({ name: x.name, sub: `${x.n}局`, est: x.diff ?? null, lo: x.lo, hi: x.hi, text: x.diff == null ? '–' : undefined })), 1, '点')}${small(`同じ人の中で比べた差です。補正後のp値 ${pv(c.adj)}。${c.p == null ? '10局以上の区分が2つ以上必要です。' : ''}`)}</details>`).join(''))
-      + (pl?.n ? sec('4局・16局の順位', `最後まで打った${pl.n}回の平均順位は<b>${pl.rank.mean.toFixed(2)}位</b>です(互角なら2.5位)。`, grid(['順位', '回数', '割合', '95%の範囲'], pl.list.map((w, i) => [`${i + 1}位`, w.k, pc(w.r), `${pc(w.lo, 0)}〜${pc(w.hi, 0)}`]))) : '');
+      + (pl?.n ? sec('最終順位(1局だけの対局を除く)', `最後まで打った${pl.n}回の平均順位は<b>${pl.rank.mean.toFixed(2)}位</b>です(互角なら2.5位)。`, grid(['順位', '回数', '割合', '95%の範囲'], pl.list.map((w, i) => [`${i + 1}位`, w.k, pc(w.r), `${pc(w.lo, 0)}〜${pc(w.hi, 0)}`]))) : '');
   },
   style(V) {
     const S = V.style; if (!S) return WAIT; if (!V.hs.length) return NONE; const t = top2(S.list), W = V.who || 'プレイヤー', P = (id, label, a) => { const x = Array.from({ length: 20 }, (_, i) => i + 1); return legend(W, 'kdens') + fig(id, label, e => lines(e, { x, me: [...a[0]].slice(1), ai: [...a[1]].slice(1), unit: '%', marks: [1, 5, 10, 15, 20], start: 9, say: i => `${i + 1}巡目まで: ${W} ${a[0][i + 1].toFixed(1)}%、kdens ${a[1][i + 1].toFixed(1)}%` })); };
@@ -265,7 +266,7 @@ export const pages = {
       l.splice([, 0, 1, l.length][(4 + s - p.from) % 4], 0, p.added ? `<span class="pile">${turned(p.take).repeat(2)}</span>` : turned(p.take)); return `<span class="meld">${l.join('')}</span>`; }, sort = l => [...l].sort((a, b) => a - b);
     const seat = j => { const s = (h.seat + j) % 4, l = g.hands[s].slice(), win = r.winner === s; if (win && r.type === 'tsumo') l.pop(); return `<div class="seat ${win ? 'won' : ''}"><h3>${WIND[s]}家 ${j ? 'kdens' : who}<b>${sg(r.scores[s], 0)}点</b></h3><div class="pais">${pais(sort(l))}${win ? pai(r.tile, 'hit') : ''}${g.packs[s].map(k => meld(k, s)).join('')}</div><div class="pais river">${g.rivers[s].map(d => pai(d.tile, (d.tsumogiri ? 'tg ' : '') + (d.taken == null ? '' : 'gone'))).join('')}</div></div>`; };
     const L = lost(V.rules, h);
-    return sec(`${go(who, who)}の対局`, `${jp(h.at)}、${WIND[h.quan]}場${WIND[h.seat]}家、${h.len === 1 ? '1局だけの対局' : `${h.len}局戦の${h.no + 1}局目`}`, `<p class="big">${result(h)} <b>${sg(r.scores[h.seat], 0)}点</b>${h.an?.s != null ? `<small>同じ牌山でkdensが打つと ${sg(h.an.s, 0)}点</small>` : ''}</p><p class="links">${i > 0 ? go('hand-' + mates[i - 1].id, '‹ 前の局') : ''} ${i < mates.length - 1 ? go('hand-' + mates[i + 1].id, '次の局 ›') : ''}</p><p><a class="open" href="#hand-${h.id}@all">検討画面で開く</a></p>` + small('牌譜を1手ずつ再生し、全部の手の候補ごとの和了率・放銃率・鳴かれる確率・期待点を見られます。初めて開く局は、この端末のkdensが計算します。'))
+    return sec(`${go(who, who)}の対局`, `${jp(h.at)}、${WIND[h.quan]}場${WIND[h.seat]}家、${h.len === 1 ? '1局だけの対局' : `${LEN[h.len]}の${h.no + 1}局目`}`, `<p class="big">${result(h)} <b>${sg(r.scores[h.seat], 0)}点</b>${h.an?.s != null ? `<small>同じ牌山でkdensが打つと ${sg(h.an.s, 0)}点</small>` : ''}</p><p class="links">${i > 0 ? go('hand-' + mates[i - 1].id, '‹ 前の局') : ''} ${i < mates.length - 1 ? go('hand-' + mates[i + 1].id, '次の局 ›') : ''}</p><p><a class="open" href="#hand-${h.id}@all">検討画面で開く</a></p>` + small('牌譜を1手ずつ再生し、全部の手の候補ごとの和了率・放銃率・鳴かれる確率・期待点を見られます。初めて開く局は、この端末のkdensが計算します。'))
       + sec('終わったときの卓', '', [0, 1, 2, 3].map(seat).join('') + small('上の段が手牌と鳴いた牌、下の段が捨て牌です。暗い牌はツモ切り、薄い牌は鳴かれたか、ロンされた牌です。'))
       + (r.fans?.length ? sec('和了の役', '', grid(['役', '番'], [...r.fans.map(([id, n]) => [FAN_JP[id] + (n > 1 ? ' ×' + n : ''), FAN_PT[id] * n]), ['<b>合計</b>', `<b>${r.fan}番</b>`]])) : '')
       + sec('kdensと違った判断', !h.an ? 'まだ検討されていない局です。' : q.length ? `${q.length}手のうち${q.length - seen.length}手が同じでした(一致率${pc((q.length - seen.length) / q.length, 0)})。違った手の期待点は、合計で${Math.abs(L).toFixed(1)}点の${L > 0 ? '損' : '得'}です(推定)。` : '比べられる判断がない局でした。', seen.map(({ x, hand, drawn, cur, packs }) => { const l = hand.slice(); if (drawn != null) l.splice(l.lastIndexOf(drawn), 1); return `<div class="seat"><h3>${x.turn + 1}巡目${x.kind ? `、${TILE_JP[cur]}を鳴くか` : ''}<b>${x.loss == null ? '' : (x.loss > 0 ? '損 ' : '得 ') + Math.abs(x.loss).toFixed(1) + '点'}</b></h3><p class="links small">${go(`hand-${h.id}@${x.k}`, 'この場面を検討画面で見る')}</p><div class="pais">${pais(sort(l))}${drawn != null ? pai(drawn, 'hit') : ''}${packs.map(k => meld(k, h.seat)).join('')}${cur != null ? '<small>捨てられた牌</small>' + pai(cur, 'hit') : ''}</div><p class="vs"><span>${who}: ${act(x.act)}</span><span>kdens: ${act(x.best)}</span><small>kdensが${who}の手を選ぶ確率 ${pc(x.p, 0)}、自分の手を選ぶ確率 ${pc(x.top, 0)}</small></p></div>`; }).join(''));

@@ -1,11 +1,11 @@
 // What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
 // Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
-import { Hand, unpackWalls } from './engine.js?v=ff008eb6';
-import { describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=ff008eb6';
-import { FAN_JP, FAN_PT } from './tiles.js?v=ff008eb6';
-import { METRICS, FLOW, pace, byWaits } from './deep.js?v=ff008eb6';
-import { TILT } from './analysis.js?v=ff008eb6';
-import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=ff008eb6';
+import { Hand, unpackWalls } from './engine.js?v=f80e92f2';
+import { LEN, LENS, describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=f80e92f2';
+import { FAN_JP, FAN_PT } from './tiles.js?v=f80e92f2';
+import { METRICS, FLOW, pace, byWaits } from './deep.js?v=f80e92f2';
+import { TILT } from './analysis.js?v=f80e92f2';
+import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=f80e92f2';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */
@@ -23,7 +23,7 @@ export async function clean(rules, rows, tell) {
       if (!x) {
         played.set(r, null);
         const w = unpackWalls(r.walls), h = new Hand(rules, { quan: r.quan, walls: w });
-        if (![1, 4, 16].includes(r.len) || !Number.isInteger(r.no) || r.no < 0 || r.no > 15 || !/^[\w-]{3,60}$/.test(r.match) || typeof r.id !== 'string' || typeof r.match !== 'string' || !Array.isArray(r.moves) || !r.moves.every(Number.isInteger) || ![0, 1, 2, 3].includes(r.seat) || ![0, 1, 2, 3].includes(r.quan) || !Number.isFinite(r.at) || !/^[\w-]{3,60}$/.test(r.id) || w.flat().sort((a, b) => a - b).some((t, i) => t !== i >> 2)) throw 0;
+        if (!LENS.includes(r.len) || !Number.isInteger(r.no) || r.no < 0 || r.no > 15 || !/^[\w-]{3,60}$/.test(r.match) || typeof r.id !== 'string' || typeof r.match !== 'string' || !Array.isArray(r.moves) || !r.moves.every(Number.isInteger) || ![0, 1, 2, 3].includes(r.seat) || ![0, 1, 2, 3].includes(r.quan) || !Number.isFinite(r.at) || !/^[\w-]{3,60}$/.test(r.id) || w.flat().sort((a, b) => a - b).some((t, i) => t !== i >> 2)) throw 0;
         for (let i = 0; h.phase !== 'end';) { const c = {}; for (const p of h.deciders()) c[p] = r.moves[i++]; h.step(c); }
         // only what was checked goes on: anybody can send to the store
         played.set(r, x = { id: r.id, match: r.match, no: r.no, len: r.len, at: r.at, quan: r.quan, seat: r.seat, walls: r.walls, moves: h.moves, result: h.result, an: sound(r.an) });
@@ -146,7 +146,7 @@ export function within(ys, who, g, names, runs = 1000) {
   return { rows, p: (1 + hit) / (1 + u) };
 }
 const jst = h => new Date(h.at + 9 * 36e5);
-export const CUTS = [['席', ['東', '南', '西', '北'], h => h.seat], ['対局の長さ', ['1局', '4局', '16局'], h => h.len === 1 ? 0 : h.len === 4 ? 1 : 2], ['時間帯', ['0〜5時', '6〜11時', '12〜17時', '18〜23時'], h => jst(h).getUTCHours() / 6 | 0], ['曜日', [...'月火水木金土日'], h => (jst(h).getUTCDay() + 6) % 7]];
+export const CUTS = [['席', ['東', '南', '西', '北'], h => h.seat], ['対局の長さ', LENS.map(n => LEN[n]), h => LENS.indexOf(h.len)], ['時間帯', ['0〜5時', '6〜11時', '12〜17時', '18〜23時'], h => jst(h).getUTCHours() / 6 | 0], ['曜日', [...'月火水木金土日'], h => (jst(h).getUTCDay() + 6) % 7]];
 function cuts(hs, score) { const y = hs.map(score), w = hs.map(h => h.player), runs = Math.max(400, Math.min(1000, Math.round(2e6 / (hs.length || 1)))); return judge(CUTS.map(([name, names, of]) => ({ name, ...within(y, w, hs.map(of), names, runs) })), hs.length); }
 
 /** What changes as people play more: the slope on doublings of their own hand count, each person against themselves. */
@@ -241,7 +241,7 @@ export function versusAI(hs, S) {
   const walls = an.length ? { n: an.length, me: mean(an.map(y)), ai: mean(an.map(s)), ...pickOf(per(an, h => y(h) - s(h))), up: an.filter(h => y(h) > s(h)).length, same: an.filter(h => y(h) === s(h)).length } : null;
   // the three kdens at the table as the other side; the same person's hands stay together on both sides
   const other = hs.flatMap(h => [1, 2, 3].map(j => ({ result: h.result, seat: (h.seat + j) % 4, of: h }))), key = h => U.of(h.of ?? h), split = hs.length ? parts(hs, other, 1, key, key) : null; if (split && an.length === hs.length) split.reviewed = split.n + split.m;
-  const M = matches(hs).filter(m => m.done), ahead = [1, 4, 16].map(len => { const l = M.filter(m => m.len === len); return { len, n: l.length, ...pickOf(gap(l.flatMap(m => [1, 2, 3].map(j => [U.many ? U.of(m.hands[0]) : m, m.total[0] > m.total[j] ? 1 : m.total[0] === m.total[j] ? 0.5 : 0, 1])))) }; }).filter(x => x.n);
+  const M = matches(hs).filter(m => m.done), ahead = LENS.map(len => { const l = M.filter(m => m.len === len); return { len, n: l.length, ...pickOf(gap(l.flatMap(m => [1, 2, 3].map(j => [U.many ? U.of(m.hands[0]) : m, m.total[0] > m.total[j] ? 1 : m.total[0] === m.total[j] ? 0.5 : 0, 1])))) }; }).filter(x => x.n);
   const sk = S.sk; let share = null, people = null;
   if (sk) {
     people = sk.list.map(x => ({ id: x.id, n: x.n, raw: x.raw, est: x.est, lo: x.est - 1.96 * x.sd, hi: x.est + 1.96 * x.sd, p: PHI(x.est / x.sd) }));
@@ -362,7 +362,7 @@ export function back(hs, today) {
 export function habit(hs, now) {
   const m = matches(hs).filter(m => m.len > 1 && now - Math.max(...m.hands.map(h => h.at)) > 864e5), d = new Map(); for (const h of hs) { const k = h.player + day(h.at); d.set(k, (d.get(k) || 0) + 1); }
   const v = [...d.values()].sort((a, b) => a - b), q = p => v.length ? v[Math.min(v.length - 1, Math.floor(p * v.length))] : null;
-  return { done: wilson(m.filter(m => m.done).length, m.length), mid: q(0.5), top: q(0.9), lens: [1, 4, 16].map(n => hs.filter(h => h.len === n).length) };
+  return { done: wilson(m.filter(m => m.done).length, m.length), mid: q(0.5), top: q(0.9), lens: LENS.map(n => hs.filter(h => h.len === n).length) };
 }
 /** The last seven full days against the seven before. Daily counts swing more than pure chance, and that is measured from the days themselves. */
 export function week(d) {   // d: daily counts, oldest first, full days only

@@ -1,17 +1,17 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=ff008eb6';
-import { AI } from './ai.js?v=ff008eb6';
-import { Store } from './store.js?v=ff008eb6';
-import { Desk } from './desk.js?v=ff008eb6';
-import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=ff008eb6';
-import { compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=ff008eb6';
-import { Models } from './models.js?v=ff008eb6';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=ff008eb6';
-import { AIMS, MEANS } from './yaku.js?v=ff008eb6';
-import { Collect } from './collect.js?v=ff008eb6';
-import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits } from './deep.js?v=ff008eb6';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts } from './view.js?v=ff008eb6';
-import { REF } from './ref.js?v=ff008eb6';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=ff008eb6';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=f80e92f2';
+import { AI } from './ai.js?v=f80e92f2';
+import { Store } from './store.js?v=f80e92f2';
+import { Desk } from './desk.js?v=f80e92f2';
+import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=f80e92f2';
+import { LEN, LENS, compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=f80e92f2';
+import { Models } from './models.js?v=f80e92f2';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=f80e92f2';
+import { AIMS, MEANS } from './yaku.js?v=f80e92f2';
+import { Collect } from './collect.js?v=f80e92f2';
+import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits } from './deep.js?v=f80e92f2';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts } from './view.js?v=f80e92f2';
+import { REF } from './ref.js?v=f80e92f2';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=f80e92f2';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -23,22 +23,23 @@ const pct = x => x == null ? '–' : (x * 100).toFixed(1) + '%';
 const WATCH = parent !== self && location.hash === '#watch';
 const WHO = ['あなた', '下家', '対面', '上家'];
 const GR = { match: '一致', close: '次善', doubt: '疑問', far: '大差' };
-const LEN = { 1: '1局', 4: '4局戦', 16: '16局戦' };
 
 const ls = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const DEFAULTS = { len: 4, land: matchMedia('(pointer:coarse)').matches, speed: 200, assist: false, numbers: false, onetap: false, v: 2 };
+const DEFAULTS = { len: 16, land: matchMedia('(pointer:coarse)').matches, speed: 200, assist: false, numbers: false, onetap: false, v: 2 };
 const cfg = { ...DEFAULTS, v: 0, ...ls.get('cfg', { v: 2 }) };
 // These were on by default before v2 and got stored with any other change: switch them off once.
 if (cfg.v < 2) { Object.assign(cfg, { assist: false, numbers: false, v: 2 }); ls.set('cfg', cfg); }
+const CHOICES = [1, 8, 16];   // games of 4 hands can no longer be started; those played before stay in the records
+if (!CHOICES.includes(cfg.len)) cfg.len = DEFAULTS.len;
 if (![80, 200, 700].includes(cfg.speed)) cfg.speed = 200;
 let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting = null, sel = null, range = 'all', shown = 20;
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), reviewed = r => complete(r.an), fresh = r => !((r.an?.v ?? 0) >= 5);
-const VERSION = 'ff008eb6';   // set by tools/build_site.sh
+const VERSION = 'f80e92f2';   // set by tools/build_site.sh
 const desk = new Desk(ai);
 let fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
@@ -178,7 +179,7 @@ function home() {
     <div class="fan" aria-hidden="true">${[0, 1, 2, 12, 13, 14, 24, 25, 26].map(t => tile(t)).join('')}</div></div>
   <div class="page">
     ${G ? `<button class="pri" data-do="resume">続きから(${LEN[G.len]} ${G.no + 1}局目)</button>` : ''}
-    <div class="seg" role="group" aria-label="対局の長さ">${[1, 4, 16].map(n => `<button data-len="${n}" aria-pressed="${cfg.len === n}">${LEN[n]}</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="対局の長さ">${CHOICES.map(n => `<button data-len="${n}" aria-pressed="${cfg.len === n}">${LEN[n]}</button>`).join('')}</div>
     <button class="${G ? '' : 'pri'}" data-do="start">${G ? '今の対局をやめて新しく始める' : '対局を始める'}</button>
     <div class="aistat">${aiStatus()}</div>
     ${s ? `<button class="figs" data-do="tostats" aria-label="成績を見る"><div><b class="${cls(s.total)}">${sign(s.total)}</b><span>累計 ${s.n}局</span></div><div><b class="${cls(s.score.mean)}">${sign(s.score.mean, 1)}</b><span>1局平均</span></div><div><b>${pct(s.win.me.r)}</b><span>和了率</span></div></button>`
@@ -695,7 +696,7 @@ function stats() {
     power: () => `${strength(s)}${flowSection(recs)}${growthSection(recs)}
     ${s.agree.hands ? block('同じ牌山でkdensが打った場合との比較', '', `${legend('あなた', 'あなたの席をkdensが打った場合')}<svg class="chart" id="c2" role="img"></svg>`, soft(`検討済み${s.agree.hands}局の累計点です。1局あたりの差は${sign(D.mean, 1)}点${D.lo == null ? '' : `(95%の範囲 ${sign(D.lo, 1)}〜${sign(D.hi, 1)})`}。線の上下の多くは運なので、強さは一番上の判定を見てください。`)) : ''}
     ${luckSection(recs)}
-    ${M.n ? block('順位(4局戦・16局戦)', `${M.n}戦の平均は<b>${M.rank.toFixed(2)}位</b>です(互角なら2.5位)。`, M.ranks.map((k, i) => `<div class="hb"><span>${i + 1}位</span><span class="track"><i style="left:0;width:${k / M.n * 100}%"></i></span><em>${k}回</em></div>`).join(''), soft(`平均標準点は${M.tp.toFixed(2)}点です。標準点は1位から4-2-1-0で、実力が同じなら平均1.75点です。`)) : ''}
+    ${M.n ? block('順位(1局だけの対局を除く)', `${M.n}戦の平均は<b>${M.rank.toFixed(2)}位</b>です(互角なら2.5位)。`, M.ranks.map((k, i) => `<div class="hb"><span>${i + 1}位</span><span class="track"><i style="left:0;width:${k / M.n * 100}%"></i></span><em>${k}回</em></div>`).join(''), soft(`平均標準点は${M.tp.toFixed(2)}点です。標準点は1位から4-2-1-0で、実力が同じなら平均1.75点です。`)) : ''}
     ${(() => { const q = seats(recs); return block('自風ごとの平均点', q && top2([q]).length ? `自風によって成績が違うようです${badge(q.level)}。` : '自風による違いは、見つかっていません。', '', `<table><thead><tr><th>自風</th><th>局数</th><th>平均</th><th>95%の範囲</th></tr></thead><tbody>${s.seats.map((d, i) => `<tr><td>${WIND[i]}</td><td>${d.n}</td><td>${sign(d.mean, 1)}</td><td>${d.lo == null ? '–' : `${sign(d.lo, 0)}〜${sign(d.hi, 0)}`}</td></tr>`).join('')}</tbody></table>`, '数字の表'); })()}${HOW}`,
     style: () => `<section><h2>kdensとの違い</h2>${wait('found')}<p class="small soft">グラフは、同じ卓のkdens 3人の平均より何%多いか・少ないかです。帯は95%の範囲です。</p>${fold('数字の表', `${wait('table')}${soft(`流局率は${pct(s.draw.r)}。聴牌は役が8番に足りない形も含みます。「あなた」を同卓の4人からくじで選び直す計算を1,000回以上くり返し、実際の差がどれだけ珍しいかで判定しています。`)}`)}</section>
     <section><h2>和了までの速さ</h2><p class="say">その巡目までに和了した局の割合です。</p>${KEY}<svg class="chart low" id="c3" role="img"></svg></section>
@@ -820,7 +821,7 @@ async function importFile(f) {
     const j = JSON.parse(await f.text());
     for (const r of Array.isArray(j.hands) ? j.hands : []) {
       try {
-        if (!/^[\w-]{3,60}$/.test(r.id) || !/^[\w-]{3,40}$/.test(r.match) || ![0, 1, 2, 3].includes(r.seat) || ![0, 1, 2, 3].includes(r.quan) || ![1, 4, 16].includes(r.len) || !/^[A-Za-h]{136}$/.test(r.walls) || !Number.isInteger(r.no) || !Number.isFinite(r.at)) throw 0;
+        if (!/^[\w-]{3,60}$/.test(r.id) || !/^[\w-]{3,40}$/.test(r.match) || ![0, 1, 2, 3].includes(r.seat) || ![0, 1, 2, 3].includes(r.quan) || !LENS.includes(r.len) || !/^[A-Za-h]{136}$/.test(r.walls) || !Number.isInteger(r.no) || !Number.isFinite(r.at)) throw 0;
         const w = unpackWalls(r.walls);
         if (w.flat().sort((a, b) => a - b).some((t, i) => t !== i >> 2)) throw 0;
         const h = new Hand(rules, { quan: r.quan, walls: w });

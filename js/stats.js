@@ -1,8 +1,8 @@
 // Pure statistics over saved hands. A hand record's scores are indexed by seat wind; rec.seat is the player.
-import { summary } from './analysis.js?v=ff008eb6';
-import { wins8 } from './outlook.js?v=ff008eb6';
-import { features } from './calls.js?v=ff008eb6';
-import { replay } from './engine.js?v=ff008eb6';
+import { summary } from './analysis.js?v=f80e92f2';
+import { wins8 } from './outlook.js?v=f80e92f2';
+import { features } from './calls.js?v=f80e92f2';
+import { replay } from './engine.js?v=f80e92f2';
 
 export function describe(xs) {
   const n = xs.length;
@@ -174,6 +174,8 @@ export function wilson(k, n) {
 }
 
 /** Finished matches with final totals by relative position (0 = you, 1 = next player ...). */
+/** The lengths a game can have, in hands, and what they are called. 4 is found only in older records. */
+export const LEN = { 1: '1局', 4: '4局戦', 8: '半荘戦', 16: '一荘戦' }, LENS = [1, 4, 8, 16];
 export function matches(recs) {
   const by = new Map();
   for (const r of recs) { if (!by.has(r.match)) by.set(r.match, []); by.get(r.match).push(r); }
