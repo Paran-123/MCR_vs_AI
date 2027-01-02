@@ -1,6 +1,6 @@
 // What a hand can still become, in numbers: a win needs 8 fan, so the distance to fans that bring them counts, not only the distance to any win.
-import { unseen } from './analysis.js?v=63660737';
-import { distances, AIMS } from './yaku.js?v=63660737';
+import { unseen } from './analysis.js?v=869e23b0';
+import { distances, AIMS } from './yaku.js?v=869e23b0';
 
 const HONOR = t => t >= 27, cap = (x, m) => Math.min(x, m) / m;
 const seen = new WeakMap();   // the discards of one hand lead to the same ready hands again and again

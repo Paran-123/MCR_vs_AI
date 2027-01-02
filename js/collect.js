@@ -1,13 +1,16 @@
 // Sends finished hands and a visit count to the site owner's private store. Only on the public site; hands only after the player agreed on the first screen, and from then on by themselves.
 // The store takes data in and gives nothing back (tools/collect.sql): what was sent can be read by the owner alone.
 export const STORE = { url: 'https://dwdqihignpqjmzmmmgxn.supabase.co', key: 'sb_publishable_Y5J2j__NjofQlpGMW50Okg_6abNG85e', host: 'paran-123.github.io' };   // the publishable key may be public: it can only add
-import { lean } from './situ.js?v=63660737';
-const KEY = 'share', BATCH = 20, TERMS = 3;   // TERMS goes up when players have to be asked again
+import { lean } from './situ.js?v=869e23b0';
+const KEY = 'share', BATCH = 20, TERMS = 4;   // TERMS goes up when players have to be asked again
 /** Where the law asks for a yes before an id is kept on the device (EU, UK and neighbours), by time zone: nothing is sent there without one. */
 export const strict = (zone = Intl.DateTimeFormat().resolvedOptions().timeZone) => /^(Europe\/|Atlantic\/(Azores|Canary|Faroe|Faeroe|Madeira|Reykjavik)|Asia\/(Nicosia|Famagusta)|Arctic\/|Africa\/Ceuta|GB|Eire|CET|EET|WET|MET)/.test(zone || '');
 const rnd = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
-/** What leaves the device for one hand: the game itself and, once it is there, its review in short. No name, nothing about the device. */
-export const parcel = r => ({ id: r.id, match: r.match, no: r.no, len: r.len, at: r.at, quan: r.quan, seat: r.seat, walls: r.walls, moves: r.moves, ...(r.an?.v >= 5 ? { an: { v: r.an.v, s: r.an.shadow.result.scores[r.seat], c: 1, l: lean(r.an) } } : {}) });
+/** A player's name: at most 12 letters, without line breaks or marks that turn the text around. */
+const letters = s => Intl.Segmenter ? [...new Intl.Segmenter('ja').segment(s)].map(x => x.segment) : [...s];
+export const nameOf = s => letters(String(s ?? '').normalize('NFC').replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').trim()).slice(0, 12).join('').slice(0, 60).trim();
+/** What leaves the device for one hand: the game itself, the name the player chose, if any, and the review in short once it is there. Nothing about the device. */
+export const parcel = (r, name) => ({ id: r.id, ...(name ? { name } : {}), match: r.match, no: r.no, len: r.len, at: r.at, quan: r.quan, seat: r.seat, walls: r.walls, moves: r.moves, ...(r.an?.v >= 5 ? { an: { v: r.an.v, s: r.an.shadow.result.scores[r.seat], c: 1, l: lean(r.an) } } : {}) });
 const stage = r => r.an?.v >= 5 ? 2 : 1;
 
 export class Collect {
@@ -49,7 +52,7 @@ export class Collect {
       const todo = this.list().filter(r => r.at >= this.s.from && (this.s.sent[r.id] ?? 0) < stage(r)).slice(0, BATCH);
       if (!todo.length) return;
       const now = todo.map(r => [r.id, stage(r)]);
-      try { await this.call('send', { player: this.s.id, hands: todo.map(parcel) }); } catch { return; }
+      try { await this.call('send', { player: this.s.id, hands: todo.map(r => parcel(r, this.name?.())) }); } catch { return; }
       if (!this.s.ok) return;
       for (const [id, n] of now) this.s.sent[id] = n; this.save();
     }

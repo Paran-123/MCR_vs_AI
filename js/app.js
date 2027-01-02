@@ -1,17 +1,17 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=63660737';
-import { AI } from './ai.js?v=63660737';
-import { Store } from './store.js?v=63660737';
-import { Desk } from './desk.js?v=63660737';
-import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=63660737';
-import { LEN, LENS, compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=63660737';
-import { Models } from './models.js?v=63660737';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=63660737';
-import { AIMS, MEANS } from './yaku.js?v=63660737';
-import { Collect } from './collect.js?v=63660737';
-import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits, byCalls } from './deep.js?v=63660737';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts, callParts } from './view.js?v=63660737';
-import { REF } from './ref.js?v=63660737';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=63660737';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=869e23b0';
+import { AI } from './ai.js?v=869e23b0';
+import { Store } from './store.js?v=869e23b0';
+import { Desk } from './desk.js?v=869e23b0';
+import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=869e23b0';
+import { LEN, LENS, compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=869e23b0';
+import { Models } from './models.js?v=869e23b0';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=869e23b0';
+import { AIMS, MEANS } from './yaku.js?v=869e23b0';
+import { Collect, nameOf } from './collect.js?v=869e23b0';
+import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits, byCalls } from './deep.js?v=869e23b0';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts, callParts } from './view.js?v=869e23b0';
+import { REF } from './ref.js?v=869e23b0';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=869e23b0';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -32,9 +32,6 @@ const DEFAULTS = { len: 16, land: matchMedia('(pointer:coarse)').matches, speed:
 const cfg = { ...DEFAULTS, v: 0, ...ls.get('cfg', { v: 2 }) };
 // These were on by default before v2 and got stored with any other change: switch them off once.
 if (cfg.v < 2) { Object.assign(cfg, { assist: false, numbers: false, v: 2 }); ls.set('cfg', cfg); }
-/** The player's own name, shown where the four players are listed. It stays on the device. At most 12 letters, without line breaks or marks that turn the text around. */
-const letters = s => Intl.Segmenter ? [...new Intl.Segmenter('ja').segment(s)].map(x => x.segment) : [...s];
-const nameOf = s => letters(String(s ?? '').normalize('NFC').replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').trim()).slice(0, 12).join('').slice(0, 60).trim();
 const named = () => { if (!WATCH) WHO[0] = esc(nameOf(cfg.name) || 'あなた'); };
 const nameRow = () => `<label class="opt name"><span>プレイヤー名</span><input id="name" type="text" value="${esc(cfg.name ?? '')}" placeholder="あなた" autocomplete="nickname" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label>`;
 named();
@@ -46,12 +43,12 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 const typing = () => document.activeElement?.id === 'name';
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), reviewed = r => complete(r.an), fresh = r => !((r.an?.v ?? 0) >= 5);
-const VERSION = '63660737';   // set by tools/build_site.sh
+const VERSION = '869e23b0';   // set by tools/build_site.sh
 const desk = new Desk(ai);
 let fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
 
-const collect = new Collect(ls, () => store.list());
+const collect = new Collect(ls, () => store.list()); collect.name = () => nameOf(cfg.name);
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400); }
 const hush = () => $('#toast').classList.remove('on');
@@ -195,7 +192,7 @@ function home() {
     ${s ? `<button class="figs" data-do="tostats" aria-label="成績を見る"><div><b class="${cls(s.total)}">${sign(s.total)}</b><span>累計 ${s.n}局</span></div><div><b class="${cls(s.score.mean)}">${sign(s.score.mean, 1)}</b><span>1局平均</span></div><div><b>${pct(s.win.me.r)}</b><span>和了率</span></div></button>`
       : '<p class="soft">まだ記録がありません。1局打つと、ここに累計成績が出ます。</p>'}
     <p class="small soft">8番縛り・花牌なし・各自34枚の牌山(大会と同じ形式)。起家はランダムです。</p>
-    ${collect.on ? '<p class="small soft"><a href="terms.html">利用規約とデータの扱い</a></p>' : ''}
+    ${collect.on ? '<p class="small soft">' + (collect.s.ok && !collect.ask ? 'プレイヤー名は、対局データと一緒に作者へ送ります。' : '') + '<a href="terms.html">利用規約とデータの扱い</a></p>' : ''}
   </div></div>`;
 }
 
@@ -790,20 +787,20 @@ function spotsView(recs) {
     <p class="small soft">数字は、同じ難しさのほかの場面との一致率の差(ポイント)です。難しい場面ほど一致しにくいので、kdensの迷いの大きさで難しさをそろえ、<b>あなた自身のほかの場面</b>と比べています。kdensと違う手がすべて悪い手とは限りません。局面どうしは重なるので、1つの苦手が複数の行に出ることがあります。「危ない牌」は推定の放銃率が5%以上の牌です。最近の検討済み${hs.length}局が対象で、和了するかの判断とカンは含みません。</p>`)}</section>`;
 }
 // ---------- settings / data ----------
-const SHARED = '送るのは、牌山と全員の手順、kdensの検討結果の要約、日時、対局の長さ、席、この端末に付けた無作為の番号です。名前や連絡先は送りません。見るのは作者だけです。';
+const SHARED = '送るのは、牌山と全員の手順、kdensの検討結果の要約、日時、対局の長さ、席、プレイヤー名(設定した場合)、この端末に付けた無作為の番号です。本名や連絡先は聞きません。見るのは作者だけです。';
 const KEPT = '送るのをやめても、この端末の記録を消しても、送った分は作者の手元に残ります。';
 /** For players who do not share: why there are records all the same. */
 const local = () => !collect.on || collect.s.ok && !collect.ask ? '' : `<p class="small soft">${Object.keys(collect.s.sent).length ? '送るのは止めています。新しい記録は、この端末のブラウザの中だけに保存します。' : 'ここに出る記録は、この端末のブラウザの中だけに保存しています。作者には送っていません。'}</p>`;
 /** The first screen: nothing of a hand leaves the device before the player agrees here. It never covers the table. */
 function notice() {
   if (!collect.ask || view === 'table' || view === 'review' || !$('#sheet').hidden) return;
-  sheet(`<h2>対局データを作者に送ってもよいですか</h2><p>「同意して始める」を押すと、これから打つ対局のデータを、統計の分析のために作者へ自動で送ります。名前や連絡先は含まず、公開もしません。</p><p>送るのは設定でいつでもやめられます。${collect.erases ? '送った分も消せます。' : '<b>送った分は消えません。</b>'}</p><p>「送らずに遊ぶ」でも、<b>対局・牌譜・検討・成績をすべて同じように使えます</b>。記録はこの端末の中だけに保存し、作者には送りません。${collect.strict ? '' : '(訪問者数だけは、だれかを区別せずに数えます)'}</p><p class="small"><a href="terms.html">利用規約とデータの扱い</a></p><div class="btns agree"><button class="${collect.strict ? '' : 'pri'}" data-do="shareyes">同意して始める</button><button data-do="shareno">送らずに遊ぶ</button></div>`);
+  sheet(`<h2>対局データを作者に送ってもよいですか</h2><p>「同意して始める」を押すと、これから打つ対局のデータを、統計の分析のために作者へ自動で送ります。<b>プレイヤー名を設定していれば、それも送ります</b>(本名は使わないでください)。公開はしません。</p>${collect.s.ok ? '<p class="small">前に同意した時から、プレイヤー名が加わりました。</p>' : ''}<p>送るのは設定でいつでもやめられます。${collect.erases ? '送った分も消せます。' : '<b>送った分は消えません。</b>'}</p><p>「送らずに遊ぶ」でも、<b>対局・牌譜・検討・成績をすべて同じように使えます</b>。記録はこの端末の中だけに保存し、作者には送りません。${collect.strict ? '' : '(訪問者数だけは、だれかを区別せずに数えます)'}</p><p class="small"><a href="terms.html">利用規約とデータの扱い</a></p><div class="btns agree"><button class="${collect.strict ? '' : 'pri'}" data-do="shareyes">同意して始める</button><button data-do="shareno">送らずに遊ぶ</button></div>`);
 }
 function data() {
   const o = (k, n) => `<label class="opt"><span>${n}</span><input type="checkbox" role="switch" id="cfg-${k}" data-cfg="${k}" ${cfg[k] ? 'checked' : ''}></label>`;
   const cloud = { none: collect.on && collect.s.ok ? 'この端末のブラウザに保存しています。' : 'この端末のブラウザにだけ保存しています。', connecting: 'クラウドに接続しています…', ok: store.dirty.size ? `クラウドへ送信中(残り${store.dirty.size}件)` : 'この端末とクラウドの両方に保存済みです。', error: `クラウドに保存できていません(${esc(store.cloudError)})。端末には残っています。` }[store.cloud];
   app.innerHTML = `<div class="page"><h1>設定</h1>
-    <section><h2>対局</h2>${nameRow()}<p class="small soft">12文字まで。対局と検討の画面に出ます。この端末にだけ保存し、作者には送りません。</p>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '聴牌の待ち・番数を表示(8番以上だけ)')}${o('onetap', '1回のタップで打牌')}${o('numbers', '牌の隅に数字を表示')}
+    <section><h2>対局</h2>${nameRow()}<p class="small soft">12文字まで。対局と検討の画面に出ます。${collect.on && collect.s.ok && !collect.ask ? '対局データと一緒に、作者にも送ります。本名は使わないでください。' : 'この端末にだけ保存しています。'}</p>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '聴牌の待ち・番数を表示(8番以上だけ)')}${o('onetap', '1回のタップで打牌')}${o('numbers', '牌の隅に数字を表示')}
       <label class="opt"><span>進行の速さ</span><select id="cfg-speed">${[[80, '速い'], [200, 'ふつう'], [700, 'ゆっくり']].map(([v, n]) => `<option value="${v}" ${cfg.speed == v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></section>
     <section><h2>記録</h2><p>${store.list().length}局。${cloud}</p>${store.localError ? `<p class="small">端末に保存できません: ${esc(store.localError)}</p>` : ''}
       <div class="btns"><button data-do="export">すべて書き出す</button><button data-do="import">読み込む</button>${store.cloud === 'error' ? '<button data-do="sync">クラウドに再接続</button>' : ''}</div><input type="file" id="file" accept=".json,application/json" hidden></section>
@@ -942,7 +939,7 @@ try {
     await art; ai.load().catch(() => {});
     addEventListener('message', e => {
       const d = e.source === parent && e.origin === location.origin && e.data, m = d?.show; if (d?.work) review(d.work, d.quiet).catch(x => tell({ id: d.work.id, fail: x.message })); if (!m) return;
-      WHO[0] = m.name; openReview(m.rec, m.at).catch(x => toast(x.message));
+      WHO[0] = esc(m.name); openReview(m.rec, m.at).catch(x => toast(x.message));
     });
     app.innerHTML = ''; tell({ ready: true });
   } else {

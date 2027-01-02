@@ -1,11 +1,11 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=63660737';
-import { spots } from './situ.js?v=63660737';
-import { LEN, LENS } from './stats.js?v=63660737';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=63660737';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts, callParts } from './view.js?v=63660737';
-import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=63660737';
+import { decode, replay } from './engine.js?v=869e23b0';
+import { spots } from './situ.js?v=869e23b0';
+import { LEN, LENS } from './stats.js?v=869e23b0';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=869e23b0';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts, callParts } from './view.js?v=869e23b0';
+import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=869e23b0';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -202,7 +202,7 @@ export const pages = {
   },
   people(V) {
     const T = V.table ?? V.quick; if (!T) return WAIT; if (!T.length) return NONE; const nm = id => V.names.get(id), rt = w => `${pc(w.r)}<small>${pc(w.lo, 0)}〜${pc(w.hi, 0)}</small>`;
-    return sec('1人ずつの成績', '名前を押すとその人のページへ、見出しを押すと並べ替えます。', grid(['人', '局数', '1局平均', '実力の推定', '和了率', '放銃率', '和了の番数', '副露率', '平均副露数', 'kdensとの一致率', '日数', '最初の日', '最後の日'], T.slice(0, 200).map(p => [go(nm(p.id), nm(p.id)), p.n, sg(p.avg), p.est == null ? '–' : `${sg(p.est)}<small>${sg(p.est - 1.96 * p.sd)}〜${sg(p.est + 1.96 * p.sd)}</small>`, rt(p.win), rt(p.lose), p.fan == null ? '–' : p.fan.toFixed(1), rt(p.open), p.melds.toFixed(2), p.agree === undefined ? '…' : pc(p.agree), p.days, p.first, p.last]), 'sort') + small('P1、P2…は、最初に打った順の仮の名前です。だれなのかは分かりません。小さい字は95%の範囲です。') + '<button data-csv="1">対局の一覧をCSVで保存</button>')
+    return sec('1人ずつの成績', '名前を押すとその人のページへ、見出しを押すと並べ替えます。', grid(['人', '局数', '1局平均', '実力の推定', '和了率', '放銃率', '和了の番数', '副露率', '平均副露数', 'kdensとの一致率', '日数', '最初の日', '最後の日'], T.slice(0, 200).map(p => [go(nm(p.id), nm(p.id)), p.n, sg(p.avg), p.est == null ? '–' : `${sg(p.est)}<small>${sg(p.est - 1.96 * p.sd)}〜${sg(p.est + 1.96 * p.sd)}</small>`, rt(p.win), rt(p.lose), p.fan == null ? '–' : p.fan.toFixed(1), rt(p.open), p.melds.toFixed(2), p.agree === undefined ? '…' : pc(p.agree), p.days, p.first, p.last]), 'sort') + small('名前を設定していない人は、「P」と、最初に打った順の番号で出します。同じ名前の人がいるときは、番号も付けます。小さい字は95%の範囲です。') + '<button data-csv="1">対局の一覧をCSVで保存</button>')
       + sec('最近の対局', '日時を押すと、その局のくわしいページに移ります。', handRows(V, [...V.hs].reverse().slice(0, 50)));
   },
   rank(V) {
@@ -276,7 +276,7 @@ export const pages = {
     return sec('判定の4段階', '', grid(['表示', '意味'], [['<span class="lv sure">はっきり</span>', '差があると言えます。たくさんの項目を比べても、何度この画面を見ても、間違える確率は5%以下になるよう作っています'], ['<span class="lv hint">ありそう</span>', 'いま見る限り差がありそうです。データが増えると消えることもあります'], ['<span class="lv same">ほぼ同じ</span>', '差があっても1割より小さいと言えます'], ['まだ分からない', 'データが足りないか、偶然で説明できる範囲です。「差がない」という意味ではありません']]).replace('class="scroll"', 'class="wrap"'))
       + sec('間違えないための工夫', '', `<ul><li><b>人ごとに数える</b>: 10人以上が偏りなく打っているときは、同じ人の対局を1つのまとまりとして誤差を出します。たくさん打つ人に結果が引っぱられるのを防ぎます。</li><li><b>比べる項目の多さ</b>: 20項目を比べれば、差がなくても1つくらいは「珍しい差」が出ます。その分を差し引いています(Holm法)。表のp値は補正後です。</li><li><b>何度も見ること</b>: データが増えるたびに見ていると、偶然の差にいつか当たります。「はっきり」には、いつ見ても確かさが保たれる判定を使っています(${KEEP}局前後で最も敏感)。</li><li><b>運を除く</b>: 同じ牌山・同じ席をkdensが打った結果を使い、牌の良し悪しの分を合計ます。</li><li><b>少ない局数の人</b>: 成績のほとんどが運なので、全体の平均に寄せて推定します。</li><li><b>人どうしの比較</b>: 順位は1つに決めず、ありえる幅で示します。2人の比較の「はっきり」は、選べる組み合わせの数も補正しています。</li><li><b>勝因・敗因</b>: 成績の良い人・悪い人を選んで見ると、運の良し悪しも一緒に選んでしまいます。「はっきり」は、選べる人の数だけ厳しくしています。差がないデータで一番の人・最下位の人を選んで確かめたところ、点差の内訳に「ありそう」が1つでも出たのは3〜4%、「はっきり」は0%でした(約3,900回)。</li><li><b>人とAI</b>: 「kdensより強い人の割合」は、打った人の強さの平均とばらつきから推定しています。強さの分かっている模擬データ1,200回で、95%の範囲に本当の割合が入ったのは95%でした。</li></ul>`)
       + sec('正しさの確認', '本当は差がないデータをコンピューターで作り、判定が間違える割合を確かめました。', grid(['差がないのに、47回見るうちに「差がある」と出た', '割合'], [['ふつうの判定(p値が5%未満)', '38〜46%'], ['このサイトの「はっきり」', '1〜4%']]).replace('class="scroll"', 'class="wrap"') + grid(['95%の範囲に本当の値が入った割合', ''], [['人ごとに数える(このサイト)', '94〜95%'], ['局だけで数える', '約87%'], ['2人の実力の差(人同士の比較)', '93〜99%'], ['順位の幅', '約99%']]).replace('class="scroll"', 'class="wrap"'))
-      + sec('分からないこと', '', '<ul><li>同意しなかった人のことは分かりません。</li><li>P1、P2…がだれなのかは分かりません。端末を変えた人は別の人として数えます。</li><li>相手はいつもkdensなので、人間どうしの対局での強さとは違うことがあります。</li><li>「損した点」は、このアプリの推定した期待点をもとにしています。</li></ul>');
+      + sec('分からないこと', '', '<ul><li>同意しなかった人のことは分かりません。</li><li>名前を設定していない人は、「P」と番号で出します。だれなのかは分かりません。名前は本人が自由に付けたもので、同じ名前の別人もいます。端末を変えた人は別の人として数えます。</li><li>相手はいつもkdensなので、人間どうしの対局での強さとは違うことがあります。</li><li>「損した点」は、このアプリの推定した期待点をもとにしています。</li></ul>');
   },
 };
 function peopleLinks(V) {
@@ -288,7 +288,7 @@ export const sheets = {
   nav(V) {
     const a = (to, t, on) => `<a href="#${to}" ${on ? 'aria-current="page"' : ''}>${t}</a>`;
     if (V.page === 'hand') { const h = V.all.find(x => x.id === V.id), w = h && V.names.get(h.player); return `<p class="crumb">${go('', '概要')} ›${w ? ` ${go(w, w)} › ${go(w + '-hands', '対局')} ›` : ''} この局</p>`; }
-    if (V.who) return `<p class="crumb">${go('', '概要')} › ${go('people', '人')} › <select id="who" aria-label="人を切り替える">${people(V.all).map(p => V.names.get(p.id)).sort((a, b) => a.slice(1) - b.slice(1)).map(n => `<option ${n === V.who ? 'selected' : ''}>${n}</option>`).join('')}</select> <a href="#duel-${V.who}-${rival(V)}">ほかの人と比べる</a> <a href="#why-${V.who}">勝因・敗因</a></p><div class="tabs">${Object.entries(V.MINE).map(([k, t]) => a(tie(V, k), t, k === V.page)).join('')}</div>`;
+    if (V.who) return `<p class="crumb">${go('', '概要')} › ${go('people', '人')} › <select id="who" aria-label="人を切り替える">${people(V.all).map(p => V.names.get(p.id)).sort((a, b) => a.slice(1) - b.slice(1)).map(n => `<option value="${n}" ${n === V.who ? 'selected' : ''}>${n}</option>`).join('')}</select> <a href="#duel-${V.who}-${rival(V)}">ほかの人と比べる</a> <a href="#why-${V.who}">勝因・敗因</a></p><div class="tabs">${Object.entries(V.MINE).map(([k, t]) => a(tie(V, k), t, k === V.page)).join('')}</div>`;
     return V.page === 'method' ? `<p class="crumb">${go('', '概要')} › 統計の方法</p>` : `<div class="tabs">${Object.entries(V.TABS).filter(([k]) => k !== 'method').map(([k, t]) => a(k === 'top' ? '' : k, t, k === V.page || k === 'people' && !!V.FOLK[V.page])).join('')}</div>${V.FOLK[V.page] ? `<div class="tabs subs">${Object.entries(V.FOLK).map(([k, t]) => a(k, t, k === V.page)).join('')}</div>` : ''}`;
   },
 };
@@ -297,9 +297,9 @@ const order = { at: '', col: -1, up: false };
 /** Tables one can put in order by pressing a heading; the order stays when the page brings new numbers. */
 function sorting(V) {
   document.querySelectorAll('table.sort').forEach((T, i) => {
-    const at = V.page + i, rows = [...T.tBodies[0].rows], read = (r, c) => { const t = r.cells[c].firstChild?.textContent.trim() ?? '', m = /[−-]?[\d,.]+/.exec(t.replaceAll('/', '').replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$1$2$3')); return m ? +m[0].replace('−', '-').replaceAll(',', '') : null; };
+    const at = V.page + i, rows = [...T.tBodies[0].rows], read = (r, c) => { const t = /^#(P\d+)$/.exec(r.cells[c].querySelector('a')?.getAttribute('href'))?.[1] ?? r.cells[c].firstChild?.textContent.trim() ?? '', m = /[−-]?[\d,.]+/.exec(t.replaceAll('/', '').replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$1$2$3')); return m ? +m[0].replace('−', '-').replaceAll(',', '') : null; };
     const put = () => { [...T.tHead.rows[0].cells].forEach((h, c) => h.setAttribute('aria-sort', order.at === at && order.col === c ? order.up ? 'ascending' : 'descending' : 'none')); if (order.at === at) T.tBodies[0].append(...rows.map((r, k) => [r, read(r, order.col), k]).sort((a, b) => (a[1] == null) - (b[1] == null) || (order.up ? a[1] - b[1] : b[1] - a[1]) || a[2] - b[2]).map(x => x[0])); };
-    [...T.tHead.rows[0].cells].forEach((h, c) => { h.innerHTML = `<button>${h.textContent}</button>`; h.firstChild.onclick = () => { if (order.at === at && order.col === c) order.up = !order.up; else Object.assign(order, { at, col: c, up: c === 0 }); put(); }; }); put();
+    [...T.tHead.rows[0].cells].forEach((h, c) => { const b = document.createElement('button'); b.textContent = h.textContent; h.replaceChildren(b); h.firstChild.onclick = () => { if (order.at === at && order.col === c) order.up = !order.up; else Object.assign(order, { at, col: c, up: c === 0 }); put(); }; }); put();
   });
 }
 /** After the HTML is in place: charts, which need the real width, and the download. */
@@ -313,6 +313,6 @@ export function wire(V) {
   const b = document.querySelector('[data-csv]'); if (b) b.onclick = () => csv(V);
 }
 function csv(V) {
-  const q = x => `"${String(x).replace(/"/g, '""')}"`, rows = [['日時(日本時間)', '人', '対局', '局', '長さ', '場風', '席', '結果', '番数', '点', 'kdensが打った場合の点', '一致率', '判断で損した点', '役'], ...V.hs.map(h => { const r = h.result, [a, loss] = h.an ? V.sums?.get(h.id) ?? [rate(V.rules, h), lost(V.rules, h)] : [null, null]; return [jp(h.at), V.names.get(h.player), h.match, h.no + 1, h.len, WIND[h.quan], WIND[h.seat], result(h).split(' ')[0], r.fan ?? '', r.scores[h.seat], h.an?.s ?? '', a == null ? '' : a.toFixed(3), h.an ? loss.toFixed(1) : '', r.fans ? r.fans.map(f => FAN_JP[f[0]]).join('・') : '']; })];
+  const q = x => `"${String(x).replace(/"/g, '""')}"`, rows = [['日時(日本時間)', '番号', '名前', '対局', '局', '長さ', '場風', '席', '結果', '番数', '点', 'kdensが打った場合の点', '一致率', '判断で損した点', '役'], ...V.hs.map(h => { const r = h.result, [a, loss] = h.an ? V.sums?.get(h.id) ?? [rate(V.rules, h), lost(V.rules, h)] : [null, null]; return [jp(h.at), V.names.get(h.player), (V.nick.get(V.names.get(h.player)) ?? '').replace(/^[=+\-@\t]/, "'$&"), h.match, h.no + 1, h.len, WIND[h.quan], WIND[h.seat], result(h).split(' ')[0], r.fan ?? '', r.scores[h.seat], h.an?.s ?? '', a == null ? '' : a.toFixed(3), h.an ? loss.toFixed(1) : '', r.fans ? r.fans.map(f => FAN_JP[f[0]]).join('・') : '']; })];
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = `mcr-${V.who || 'all'}-${V.today}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }

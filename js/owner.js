@@ -1,11 +1,11 @@
 // The owner's page: signs in to the store and shows the report. What protects the data is the store itself (tools/collect.sql):
 // it gives rows to the owner's sign-in only, so this page can be public without showing anything.
-import { STORE, parcel } from './collect.js?v=63660737';
-import { Rules } from './engine.js?v=63660737';
-import { brief, seed } from './situ.js?v=63660737';
-import { AN_V } from './analysis.js?v=63660737';
-import { people, standing } from './report.js?v=63660737';
-import { pages, sheets, wire } from './owner-pages.js?v=63660737';
+import { STORE, parcel, nameOf } from './collect.js?v=869e23b0';
+import { Rules } from './engine.js?v=869e23b0';
+import { brief, seed } from './situ.js?v=869e23b0';
+import { AN_V } from './analysis.js?v=869e23b0';
+import { people, standing, called } from './report.js?v=869e23b0';
+import { pages, sheets, wire } from './owner-pages.js?v=869e23b0';
 
 const main = document.getElementById('main'), KEY = 'owner-session', $ = s => main.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -66,6 +66,7 @@ async function load(quiet = false) {
         const c = await brain.take(all ? null : p => busy(`対局を確認中… ${Math.round(p * 100)}%`)); if (!session) return;
         all = c.all; bad = c.bad;   // names by who came first, so that a name (and a link to it) stays the same while hands come in
         names = new Map(); for (const h of all) if (!names.has(h.player)) names.set(h.player, 'P' + (names.size + 1));
+        nick = called(all, h => rows.get(h.from + h.id)?.data.name, names);
         ids = new Map([...names].map(x => [x[1], x[0]])); stale = done; done = new Map(); spans = new Map(); warm = !done0; done0 = true;
       }
       at = new Date();
@@ -102,7 +103,7 @@ const since = () => days ? Date.parse(today()) - 9 * 36e5 - (days - 1) * DAY : -
 /** Answers by period and person; those from before the last update stay on the screen until the new ones are ready. */
 let done = new Map(), stale = new Map(), at0 = '', shown = '';
 const key = w => days + '|' + (ids.get(w) ?? '');
-let ids = new Map(), spans = new Map(), warm = true, done0 = false;
+let nick = new Map(), ids = new Map(), spans = new Map(), warm = true, done0 = false;
 /** The hands of the chosen period, all or one person's; the same list as long as nothing changes. */
 function part(who) { const k = key(who) + '|' + since(); if (!spans.has(k)) spans.set(k, { hs: all.filter(h => h.at >= since() && (!who || h.player === ids.get(who))), rest: who ? all.filter(h => h.at >= since() && h.player !== ids.get(who)) : [] }); return spans.get(k); }
 /** What each page shows, in the order it is worked out; the page stands as soon as the first is there. Everything else waits until after that. */
@@ -141,7 +142,7 @@ const brain = (() => {
       if (wants(at).includes(d.name) || d.id) soon();
     } else if (d.n !== n) return; else if (d.part != null) { const e = $('#wait'); if (e) e.textContent = `分析中… ${Math.round(d.part * 100)}%`; } else if (d.error) $('#body').innerHTML = `<p class="err">分析できませんでした: ${esc(d.error)}</p>`;
   };
-  const up = () => { if (w) return w; w = new Worker(new URL('./brain.js?v=63660737', import.meta.url), { type: 'module' }); w.onmessage = on; w.onerror = e => { e.preventDefault?.(); w.terminate(); w = null; put = [...rows.values()]; reset = true; last = null; got?.no(new Error('分析を始められませんでした。ページを読み込み直してください。')); }; return w; };
+  const up = () => { if (w) return w; w = new Worker(new URL('./brain.js?v=869e23b0', import.meta.url), { type: 'module' }); w.onmessage = on; w.onerror = e => { e.preventDefault?.(); w.terminate(); w = null; put = [...rows.values()]; reset = true; last = null; got?.no(new Error('分析を始められませんでした。ページを読み込み直してください。')); }; return w; };
   return { take: tell => new Promise((ok, no) => { got = { ok, no, tell }; up().postMessage({ put: put.map(better), reset }); put = []; reset = false; }).finally(() => { got = null; }), ask: q => up().postMessage({ ...q, n: ++n }), end() { w?.terminate(); w = null; got?.no(new Error('logout')); } };
 })();
 let later = 0; const soon = () => { later ||= setTimeout(() => { later = 0; if (!all) return; const at = here(); if (!stale.get(key(at.who)) || full(done.get(key(at.who)), at)) { stale.delete(key(at.who)); draw(); } }, 16); };
@@ -149,13 +150,17 @@ let later = 0; const soon = () => { later ||= setTimeout(() => { later = 0; if (
 function view() {
   const at = here(), k = key(at.who), R = done.get(k), old = stale.get(k), use = !full(R, at) && full(old, at) ? old : R ?? {};
   if (at.page === 'why') at.a = picks(at, use)[0]?.[1] ?? at.a;
-  return { ...use, hs: part(at.who).hs, rest: part(at.who).rest, ...at, all, names, rules, bad, stored: rows.size, todo: watch.todo(), working: watch.said(), old: watch.old(), failed: watch.err, days, today: today(), daily: span(), visits, TABS, FOLK, MINE, $ };
+  return { ...use, hs: part(at.who).hs, rest: part(at.who).rest, ...at, all, names, nick, rules, bad, stored: rows.size, todo: watch.todo(), working: watch.said(), old: watch.old(), failed: watch.err, days, today: today(), daily: span(), visits, TABS, FOLK, MINE, $ };
 }
+/** The pages are written with P1, P2 …, which also stand in the links; whatever text appears gets the name the player chose instead. It is set as text, never as HTML. */
+const known = t => t.replace(/\bP\d+\b/g, p => nick.get(p) ?? p);
+const said1 = new WeakSet();   // a row that only moves keeps its text
+new MutationObserver(l => { if (nick.size) for (const m of l) for (const n of m.addedNodes) { const w = document.createTreeWalker(n, 4); for (let t = n.nodeType === 3 ? n : w.nextNode(); t; t = w.nextNode()) if (/\bP\d/.test(t.data) && !said1.has(t)) { said1.add(t); const s = known(t.data); if (s !== t.data) t.data = s; } } }).observe(main, { childList: true, subtree: true });
 function draw() {
   if (!$('#body') || !all) return;
   const V = view(), name = location.hash + '|' + days, same = shown === name, open = same ? [...main.querySelectorAll('details')].map(d => d.open) : []; shown = name;
   $('#nav').innerHTML = sheets.nav(V); $('#body').innerHTML = (V.who ? pages['my_' + V.page] ?? pages[V.page] : pages[V.page])(V);
-  document.title = sheets.title(V) + ' - 管理サイト';
+  document.title = known(sheets.title(V)) + ' - 管理サイト';
   if (same) main.querySelectorAll('details').forEach((d, i) => { if (i in open) d.open = open[i]; }); wire(V);
 }
 /** Every day of the span, also those without a visit. */
@@ -186,13 +191,13 @@ const watch = (() => {
   const keepFull = async (id, an) => { if (session) try { const d = await open(), t = d.transaction('an', 'readwrite'); t.objectStore('an').put(an, id); await new Promise(r => { t.oncomplete = t.onerror = t.onabort = r; }); d.close(); } catch { /* ditto */ } };
   const post = async () => {
     const me = now; if (!ready || !me) return; const { h, at } = me, an = await get(h.id) ?? brief(h.an); if (now !== me) return;
-    box.contentWindow.postMessage({ show: { name: names.get(h.player), at: at === 'all' ? null : +at, rec: plain(h, an) } }, location.origin);
+    box.contentWindow.postMessage({ show: { name: nick.get(names.get(h.player)) ?? names.get(h.player), at: at === 'all' ? null : +at, rec: plain(h, an) } }, location.origin);
   };
   const plain = ({ id, match, no, len, at, quan, seat, walls, moves, result }, an) => JSON.parse(JSON.stringify({ id, match, no, len, at, quan, seat, walls, moves, result, an }));
   const frame = () => { box = document.createElement('iframe'); box.title = '検討'; box.id = 'watch'; box.src = new URL('../index.html' + VERQ + '#watch', import.meta.url); document.body.append(box); };
   const open1 = h => !h.an, old1 = h => h.an && !(h.an.v >= AN_V), row = h => rows.get(h.from + h.id);
   // A review the player's device never finished goes to the store in the short form that device would have sent.
-  const file = (h, an) => ask('/rest/v1/rpc/send', { method: 'POST', body: JSON.stringify({ player: h.from, hands: [parcel({ ...row(h).data, an })] }) });
+  const file = (h, an) => ask('/rest/v1/rpc/send', { method: 'POST', body: JSON.stringify({ player: h.from, hands: [parcel({ ...row(h).data, an }, nameOf(row(h).data.name))] }) });
   const given = new Set(); let halt = false;   // hands that could not be done are not tried again before the page is loaded anew
   const next = () => {
     if (!job || !ready || job.h) return; const e = $('#work'), h = job.h = job.l.shift();

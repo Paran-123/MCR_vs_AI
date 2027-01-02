@@ -1,10 +1,10 @@
 // Works out the owner's figures away from the page (a module worker), so that the page never stalls. The page asks for what it shows; that comes first.
 // What was found per hand (slow) is kept in this browser until signing out, so a later visit only works on new hands.
-import { Rules } from './engine.js?v=63660737';
-import { cache, spots } from './situ.js?v=63660737';
-import { factCache, facts, setModels } from './stats.js?v=63660737';
-import { Models } from './models.js?v=63660737';
-import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, table, places, why, splits, chances, versusAI } from './report.js?v=63660737';
+import { Rules } from './engine.js?v=869e23b0';
+import { cache, spots } from './situ.js?v=869e23b0';
+import { factCache, facts, setModels } from './stats.js?v=869e23b0';
+import { Models } from './models.js?v=869e23b0';
+import { clean, lucky, people, setRules, strength, style, fans, weak, links, versus, vary, ranks, pair, table, places, why, splits, chances, versusAI } from './report.js?v=869e23b0';
 
 const VER = new URL(import.meta.url).search || 'dev', DAY = 864e5, pause = () => new Promise(r => setTimeout(r)), rows = new Map();
 let rules = null, all = null, names = null, run = 0, kept = new Map(), picked = new Map(), saved = -1, busy = Promise.resolve();

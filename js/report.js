@@ -1,11 +1,12 @@
 // What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
 // Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
-import { Hand, unpackWalls } from './engine.js?v=63660737';
-import { LEN, LENS, describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=63660737';
-import { FAN_JP, FAN_PT } from './tiles.js?v=63660737';
-import { METRICS, FLOW, pace, byWaits, byCalls } from './deep.js?v=63660737';
-import { TILT } from './analysis.js?v=63660737';
-import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=63660737';
+import { Hand, unpackWalls } from './engine.js?v=869e23b0';
+import { nameOf } from './collect.js?v=869e23b0';
+import { LEN, LENS, describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=869e23b0';
+import { FAN_JP, FAN_PT } from './tiles.js?v=869e23b0';
+import { METRICS, FLOW, pace, byWaits, byCalls } from './deep.js?v=869e23b0';
+import { TILT } from './analysis.js?v=869e23b0';
+import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=869e23b0';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */
@@ -372,3 +373,12 @@ export function week(d) {   // d: daily counts, oldest first, full days only
   return { a: A, b: B, ratio: A / B, lo: Math.exp(l - t * se), hi: Math.exp(l + t * se), p: tP(l / se, 12) };
 }
 export { day };
+
+/** The names players chose, by their number: the newest one of each. Who has the same as somebody else keeps the number beside it. of: the name sent with a hand. */
+export function called(hs, of, names) {
+  const at = new Map(), out = new Map(), times = new Map();
+  for (const h of hs) { const n = nameOf(of(h)); if (n && !(at.get(h.player)?.at > h.at)) at.set(h.player, { at: h.at, n }); }
+  for (const { n } of at.values()) times.set(n, (times.get(n) ?? 0) + 1);
+  for (const [id, { n }] of at) out.set(names.get(id), times.get(n) > 1 || /^P\d+$/.test(n) ? `${n}(${names.get(id)})` : n);
+  return out;
+}

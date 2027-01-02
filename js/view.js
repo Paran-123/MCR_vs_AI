@@ -1,7 +1,7 @@
 // Pieces that both the player's statistics and the owner's site use, so that the same word and the same picture mean the same thing.
 // Sizes are SVG attributes, because the owner's site forbids style="…".
-import { WAITS } from './ref.js?v=63660737';
-import { BY_WAITS, BY_TURN } from './deep.js?v=63660737';
+import { WAITS } from './ref.js?v=869e23b0';
+import { BY_WAITS, BY_TURN } from './deep.js?v=869e23b0';
 export const sg = (x, d = 1) => x == null ? '–' : (+x.toFixed(d) > 0 ? '+' : '') + (+x.toFixed(d) === 0 ? (0).toFixed(d) : x.toFixed(d)).replace('-', '−');
 export const pc = (x, d = 1) => x == null ? '–' : (x * 100).toFixed(d) + '%', num = x => x == null ? '–' : Math.round(x).toLocaleString('ja-JP'), pv = p => p == null ? '–' : p < 0.001 ? '0.001未満' : p.toFixed(3);
 /** What `judge` found, in words. */
