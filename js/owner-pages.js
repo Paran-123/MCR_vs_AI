@@ -1,11 +1,11 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=f80e92f2';
-import { spots } from './situ.js?v=f80e92f2';
-import { LEN, LENS } from './stats.js?v=f80e92f2';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=f80e92f2';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts } from './view.js?v=f80e92f2';
-import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=f80e92f2';
+import { decode, replay } from './engine.js?v=b8b4031e';
+import { spots } from './situ.js?v=b8b4031e';
+import { LEN, LENS } from './stats.js?v=b8b4031e';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=b8b4031e';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts, callParts } from './view.js?v=b8b4031e';
+import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=b8b4031e';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -66,7 +66,7 @@ function power(V) {
   const w = h.kind === 'people' ? '平均的なプレイヤー' : V.who || `この${S.U.k}人`, r = `95%の範囲 ${sg(h.lo)}〜${sg(h.hi)}点`, side = h.mean < 0 ? '弱い' : '強い', far = `1局あたり${Math.abs(h.mean).toFixed(1)}点`;
   const out = h.lo > 0 || h.hi < 0; return out && h.look < 0.05 ? `${w}は、kdensより<b>${far}${side}</b>と言えます(${r})。` : out ? `${w}は、kdensより<b>${far}${side}ようです</b>(${r})。ただし、まだ確定とは言えません。` : `${w}とkdensの<b>どちらが強いかは、まだ分かりません</b>。推定は1局あたり${sg(h.mean)}点です(${r})。`;
 }
-const says = (x, than = 'kdens') => `<b>${x.name}</b>が${than}より${x.diff > 0 ? '高い' : '低い'}(${val(x, x.me)}、${than}は${val(x, x.ai)})${x.good ? (x.diff > 0) === (x.good > 0) ? '。良い点です' : '。直したい点です' : ''}${badge(x.level)}`;
+const says = (x, than = 'kdens') => `<b>${x.name}</b>が${than}より${x.name === '平均副露数' ? x.diff > 0 ? '多い' : '少ない' : x.diff > 0 ? '高い' : '低い'}(${val(x, x.me)}、${than}は${val(x, x.ai)})${x.good ? (x.diff > 0) === (x.good > 0) ? '。良い点です' : '。直したい点です' : ''}${badge(x.level)}`;
 function weekText(V) {
   const v = new Map(V.visits.map(x => [x.day, x.devices])), end = Date.parse(V.today), from = V.visits.length ? Date.parse(V.visits[0].day) : end, d = []; for (let t = from; t < end; t += DAY) d.push(v.get(new Date(t).toISOString().slice(0, 10)) ?? 0);
   const w = week(d); if (!w) return `増えているかの判定には、丸14日分の記録が必要です(いま${d.length}日分)。`;
@@ -179,6 +179,7 @@ export const pages = {
     const S = V.style; if (!S) return WAIT; if (!V.hs.length) return NONE; const t = top2(S.list), W = V.who || 'プレイヤー', P = (id, label, a) => { const x = Array.from({ length: 20 }, (_, i) => i + 1); return legend(W, 'kdens') + fig(id, label, e => lines(e, { x, me: [...a[0]].slice(1), ai: [...a[1]].slice(1), unit: '%', marks: [1, 5, 10, 15, 20], start: 9, say: i => `${i + 1}巡目まで: ${W} ${a[0][i + 1].toFixed(1)}%、kdens ${a[1][i + 1].toFixed(1)}%` })); };
     return few(S.U, V.who) + sec('kdensとの違い', t.length ? '' : 'kdensとの違いは、まだ見つかっていません。', (t.length ? `<ul>${t.map(x => `<li>${says(x)}</li>`).join('')}</ul>` : '') + sorted(S.list.map(x => styleRow(x, 'kdens')), l => forest(l, 0, '%')) + small(`グラフは、kdensより何%多いか・少ないかです。${BAND}`), styleTable(S.list, W, 'kdens') + small(`同じ卓のkdens 3人と比べています。誤差は${S.U.many ? '人ごと' : '局ごと'}にまとめています。`))
       + (V.who ? sec('ほかのプレイヤーとの違い', '', V.versus ? V.rest.length ? styleRows(V.versus, 'ほか') : small('ほかの人のデータがまだありません。') : WAIT, V.versus ? styleTable(V.versus.map(x => ({ ...x, need: null })), W, 'ほかの人') : '') : '')
+      + (([say, body, more]) => sec('副露', say, body, more, 'くわしい内訳'))(callParts(S.calls, W, S.list))
       + sec('聴牌までの速さ', 'その巡目までに聴牌した局の割合です。', P('fr', '聴牌までの速さ', S.ready)) + sec('和了までの速さ', 'その巡目までに和了した局の割合です。', P('fw', '和了までの速さ', S.win))
       + (([say, body, more]) => sec('待ち枚数と和了率', say, body, more))(waitParts(S.waits, W));
   },
@@ -201,7 +202,7 @@ export const pages = {
   },
   people(V) {
     const T = V.table ?? V.quick; if (!T) return WAIT; if (!T.length) return NONE; const nm = id => V.names.get(id), rt = w => `${pc(w.r)}<small>${pc(w.lo, 0)}〜${pc(w.hi, 0)}</small>`;
-    return sec('1人ずつの成績', '名前を押すとその人のページへ、見出しを押すと並べ替えます。', grid(['人', '局数', '1局平均', '実力の推定', '和了率', '放銃率', '和了の番数', '鳴いた局', 'kdensとの一致率', '日数', '最初の日', '最後の日'], T.slice(0, 200).map(p => [go(nm(p.id), nm(p.id)), p.n, sg(p.avg), p.est == null ? '–' : `${sg(p.est)}<small>${sg(p.est - 1.96 * p.sd)}〜${sg(p.est + 1.96 * p.sd)}</small>`, rt(p.win), rt(p.lose), p.fan == null ? '–' : p.fan.toFixed(1), rt(p.open), p.agree === undefined ? '…' : pc(p.agree), p.days, p.first, p.last]), 'sort') + small('P1、P2…は、最初に打った順の仮の名前です。だれなのかは分かりません。小さい字は95%の範囲です。') + '<button data-csv="1">対局の一覧をCSVで保存</button>')
+    return sec('1人ずつの成績', '名前を押すとその人のページへ、見出しを押すと並べ替えます。', grid(['人', '局数', '1局平均', '実力の推定', '和了率', '放銃率', '和了の番数', '副露率', '平均副露数', 'kdensとの一致率', '日数', '最初の日', '最後の日'], T.slice(0, 200).map(p => [go(nm(p.id), nm(p.id)), p.n, sg(p.avg), p.est == null ? '–' : `${sg(p.est)}<small>${sg(p.est - 1.96 * p.sd)}〜${sg(p.est + 1.96 * p.sd)}</small>`, rt(p.win), rt(p.lose), p.fan == null ? '–' : p.fan.toFixed(1), rt(p.open), p.melds.toFixed(2), p.agree === undefined ? '…' : pc(p.agree), p.days, p.first, p.last]), 'sort') + small('P1、P2…は、最初に打った順の仮の名前です。だれなのかは分かりません。小さい字は95%の範囲です。') + '<button data-csv="1">対局の一覧をCSVで保存</button>')
       + sec('最近の対局', '日時を押すと、その局のくわしいページに移ります。', handRows(V, [...V.hs].reverse().slice(0, 50)));
   },
   rank(V) {

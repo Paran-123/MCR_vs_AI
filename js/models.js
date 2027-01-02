@@ -1,6 +1,6 @@
 // The small networks behind the review's estimates (web/estimates.bin, made by tools/train_estimates.py): is a discard won on, who takes it, how
 // the hand ends, how many copies of a wait are still in the walls. They see what the player sees; each is the mean of five networks with two hidden layers and a straight line.
-import { unseen } from './analysis.js?v=f80e92f2';
+import { unseen } from './analysis.js?v=b8b4031e';
 
 class Mean {
   constructor(buf, at) {

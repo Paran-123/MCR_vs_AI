@@ -1,8 +1,8 @@
 // Pure statistics over saved hands. A hand record's scores are indexed by seat wind; rec.seat is the player.
-import { summary } from './analysis.js?v=f80e92f2';
-import { wins8 } from './outlook.js?v=f80e92f2';
-import { features } from './calls.js?v=f80e92f2';
-import { replay } from './engine.js?v=f80e92f2';
+import { summary } from './analysis.js?v=b8b4031e';
+import { wins8 } from './outlook.js?v=b8b4031e';
+import { features } from './calls.js?v=b8b4031e';
+import { replay } from './engine.js?v=b8b4031e';
 
 export function describe(xs) {
   const n = xs.length;
@@ -117,7 +117,7 @@ export const factCache = new Map();
 let models = null;
 /** The networks of models.js, for the copies expected in the walls. To be given before the first facts(). */
 export const setModels = m => { models = m; };
-/** Per relative seat: shanten of the dealt hand, open melds, first ready turn and the last turn, counted in own discards. wait: the first time the
+/** Per relative seat: shanten of the dealt hand, open melds (sets: chows, pungs, kongs; an added kong is a kong), first ready turn and the last turn, counted in own discards. wait: the first time the
  *  hand is ready to win with 8 fan, [turn, unseen copies, copies expected in the walls or null, copies really there, kinds], or null. */
 export function facts(rules, rec) {
   let f = factCache.get(rec.id);
@@ -136,7 +136,7 @@ export function facts(rules, rec) {
     const ts = w.map(x => x[0]), wall = h.walls.flat(), held = h.hands.reduce((s, x, i) => s + (i === p ? 0 : x.length), 0), q = models?.inWalls(features(h, p, ts), wall.length, held);
     wait[p] = [h.rivers[p].length + 1, w.reduce((s, x) => s + x[1], 0), q ? w.reduce((s, x, i) => s + x[1] * q[i], 0) : null, wall.filter(x => ts.includes(x)).length, ts.length];
   });
-  f = [0, 1, 2, 3].map(j => { const p = (rec.seat + j) % 4; return { start: start[p], open: h.packs[p].filter(k => !k.hidden).length, ready: ready[p], wait: wait[p], turn: h.rivers[p].length }; });
+  f = [0, 1, 2, 3].map(j => { const p = (rec.seat + j) % 4; return { start: start[p], open: h.packs[p].filter(k => !k.hidden).length, sets: [1, 2, 3].map(t => h.packs[p].filter(k => !k.hidden && k.t === t).length), ready: ready[p], wait: wait[p], turn: h.rivers[p].length }; });
   factCache.set(rec.id, f);
   return f;
 }

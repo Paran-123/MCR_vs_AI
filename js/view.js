@@ -1,7 +1,7 @@
 // Pieces that both the player's statistics and the owner's site use, so that the same word and the same picture mean the same thing.
 // Sizes are SVG attributes, because the owner's site forbids style="…".
-import { WAITS } from './ref.js?v=f80e92f2';
-import { BY_WAITS, BY_TURN } from './deep.js?v=f80e92f2';
+import { WAITS } from './ref.js?v=b8b4031e';
+import { BY_WAITS, BY_TURN } from './deep.js?v=b8b4031e';
 export const sg = (x, d = 1) => x == null ? '–' : (+x.toFixed(d) > 0 ? '+' : '') + (+x.toFixed(d) === 0 ? (0).toFixed(d) : x.toFixed(d)).replace('-', '−');
 export const pc = (x, d = 1) => x == null ? '–' : (x * 100).toFixed(d) + '%', num = x => x == null ? '–' : Math.round(x).toLocaleString('ja-JP'), pv = p => p == null ? '–' : p < 0.001 ? '0.001未満' : p.toFixed(3);
 /** What `judge` found, in words. */
@@ -41,6 +41,19 @@ export const styleRows = (l, than) => sorted(l.filter(x => !x.unit).map(x => sty
 /** Needed hands, rounded to what such an estimate is worth. */
 export const round = n => { const p = 10 ** Math.max(0, Math.floor(Math.log10(n)) - 1); return Math.ceil(n / p) * p; };
 
+/** What `byCalls` of deep.js found: [the sentence, the table and the chart, the details]. list: the comparisons, for what is certain. */
+export function callParts(w, me, list) {
+  const A = w.me, B = w.ai, f2 = x => x == null ? '–' : x.toFixed(2), lv = n => badge(list.find(x => x.name === n)?.level), name = i => i ? `${i}副露` : '門前';
+  const say = [[A, me], [B, 'kdens']].map(([x, who]) => `${who}は<b>${pc(x.open.r)}</b>の局で副露し、1局平均<b>${f2(x.mean)}副露</b>`).join('、') + 'です。';
+  const row = (n, f) => `<tr><td>${n}</td><td>${f(A)}</td><td>${f(B)}</td></tr>`, head = n => `<thead><tr><th>${n}</th><th>${me}</th><th>kdens</th></tr></thead>`;
+  const top = `<table class="tight">${head('1局あたり')}<tbody>${row(`副露率${lv('副露率')}`, x => `${pc(x.open.r)}<small>${pc(x.open.lo)}〜${pc(x.open.hi)}</small>`)}${row(`平均副露数${lv('平均副露数')}`, x => `${f2(x.mean)}<small>${x.lo == null ? '' : `${f2(x.lo)}〜${f2(x.hi)}`}</small>`)}</tbody></table>`;
+  const chart = '<h3>副露数ごとの割合</h3>' + bars(A.list.map((x, i) => ({ name: name(i), a: x.share.r, b: B.list[i].share.r, ta: pc(x.share.r), tb: pc(B.list[i].share.r) })), me);
+  const cell = x => x.share.k ? `${num(x.share.k)}局<small>${pc(x.share.lo)}〜${pc(x.share.hi)}</small>` : '0局', res = x => x.share.k ? `和了 ${pc(x.win.r, 0)}<small>放銃 ${pc(x.lose.r, 0)}</small><small>平均 ${sg(x.score)}点</small>` : '–';
+  const by = (n, f) => `<table class="tight">${head(n)}<tbody>${A.list.map((x, i) => `<tr><td>${name(i)}</td><td>${f(x)}</td><td>${f(B.list[i])}</td></tr>`).join('')}</tbody></table>`;
+  const more = `<h3>副露の種類(1局あたり)</h3><table class="tight">${head('種類')}<tbody>${['チー', 'ポン', 'カン'].map((n, i) => row(n, x => f2(x.each[i]))).join('')}${row('副露した局での平均', x => f2(x.called))}</tbody></table><h3>局数と95%の範囲</h3>${by('副露数', cell)}<h3>副露数ごとの和了率・放銃率・平均点</h3>${by('副露数', res)}`
+    + `<p class="small soft">局が終わった時の副露の数です。チー・ポン・明槓・加槓を数え、暗槓は数えません。加槓は元のポンと合わせて1副露です。kdensは同じ卓の3人の平均です。鳴きやすい手はもともと良い手のことも多く、長引いた局ほど副露は増えるので、「鳴いたから勝った」とは限りません。</p>`;
+  return [say, top + chart, more];
+}
 /** What `byWaits` of deep.js found: [the sentence, the charts, the tables]. */
 export function waitParts(w, me) {
   const few = x => x == null ? '–' : x.toFixed(1), A = w.me, B = w.ai, f0 = x => pc(x, 0), side = (x, who) => `${who}は平均<b>${few(x.copies)}枚</b>待ち${x.walls == null ? '' : `(山に残る予想は${few(x.walls)}枚)`}で、<b>${f0(x.r)}</b>を和了`;

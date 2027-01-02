@@ -1,5 +1,5 @@
 // One kdens student per worker. Its weights are fetched once (with progress) and kept in IndexedDB.
-import { Net, WEIGHT_BYTES } from './net-core.js?v=f80e92f2';
+import { Net, WEIGHT_BYTES } from './net-core.js?v=b8b4031e';
 let net;
 
 const idb = () => new Promise((ok, no) => {

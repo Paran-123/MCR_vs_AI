@@ -1,8 +1,8 @@
 // The finer comparisons of the statistics page: you against the three kdens at your table.
-import { describe, wilson, facts, tP, normalP, gap, judge, need, tOf } from './stats.js?v=f80e92f2';
-import { riskOf, winOf } from './analysis.js?v=f80e92f2';
-import { decode, A } from './engine.js?v=f80e92f2';
-import { WAITS } from './ref.js?v=f80e92f2';
+import { describe, wilson, facts, tP, normalP, gap, judge, need, tOf } from './stats.js?v=b8b4031e';
+import { riskOf, winOf } from './analysis.js?v=b8b4031e';
+import { decode, A } from './engine.js?v=b8b4031e';
+import { WAITS } from './ref.js?v=b8b4031e';
 
 const ron = r => r.type === 'ron', lose = (r, s) => ron(r) && r.from === s;
 /** Name, kind (r rate, m mean), which way is good (1, -1, 0 neither), decimals, and [amount, out of] for one seat of one hand. */
@@ -19,8 +19,8 @@ export const METRICS = [
   ['聴牌前の放銃率', 'r', -1, 1, (r, s, f) => f.ready == null ? [lose(r, s), 1] : [0, 0]],
   ['聴牌後の放銃率', 'r', -1, 1, (r, s, f) => f.ready != null ? [lose(r, s), 1] : [0, 0]],
   ['和了の巡目', 'm', 0, 1, (r, s, f) => r.winner === s ? [f.turn + 1, 1] : [0, 0]],
-  ['鳴いた局', 'r', 0, 1, (r, s, f) => [f.open > 0, 1]],
-  ['1局の鳴き回数', 'm', 0, 2, (r, s, f) => [f.open, 1]],
+  ['副露率', 'r', 0, 1, (r, s, f) => [f.open > 0, 1]],
+  ['平均副露数', 'm', 0, 2, (r, s, f) => [f.open, 1]],
   ['和了のうち門前', 'r', 0, 1, (r, s, f) => r.winner === s ? [!f.open, 1] : [0, 0]],
   ['配牌の向聴数', 'm', 0, 2, (r, s, f) => [f.start, 1]],
 ];
@@ -88,6 +88,26 @@ export function groups(rules, hs, names, of) {
   return g.map(x => ({ name: x.name, me: sum(x.me, hs.length), ai: sum(x.ai, hs.length * 3) }));
 }
 
+/** How often something happened, l: [{of, won}]. The range takes those with the same `of` together, and is never narrower than for independent ones. */
+function rate(l) {
+  const n = l.length, k = l.reduce((a, x) => a + x.won, 0), r = k / n, by = new Map(); for (const x of l) by.set(x.of, (by.get(x.of) ?? 0) + x.won - r);
+  const g = by.size, v = n * r * (1 - r), wide = v && g > 1 ? Math.max(1, [...by.values()].reduce((a, x) => a + x * x, 0) * g / (g - 1) / v) : 1, c = wilson(k / wide, n / wide);
+  return { n, k, r: n ? r : null, lo: c.lo, hi: c.hi };
+}
+
+/**
+ * Open melds at the end of a hand: how often there is one, how many on average, and every number from 0 to 4 with what came of it.
+ * of: as for byWaits. each: chows, pungs and kongs per hand.
+ */
+export function byCalls(rules, hs, of = h => h) {
+  const all = [[], []];
+  for (const h of hs) facts(rules, h).forEach((f, j) => { const s = (h.seat + j) % 4; all[j ? 1 : 0].push({ of: of(h), open: f.open, sets: f.sets, won: +(h.result.winner === s), lost: +lose(h.result, s), score: h.result.scores[s] }); });
+  const is = (l, f) => rate(l.map(x => ({ of: x.of, won: +f(x) }))), mean = (l, f) => l.length ? l.reduce((a, x) => a + f(x), 0) / l.length : null;
+  const side = l => { const m = gap(l.map(x => [x.of, x.open, 1])); return { n: l.length, open: is(l, x => x.open > 0), mean: m.me, lo: m.lo == null ? null : Math.max(0, m.lo), hi: m.hi ?? null, called: mean(l.filter(x => x.open > 0), x => x.open), each: [0, 1, 2].map(i => mean(l, x => x.sets[i])),
+    list: [0, 1, 2, 3, 4].map(k => { const q = l.filter(x => x.open === k); return { share: is(l, x => x.open === k), win: is(q, x => x.won), lose: is(q, x => x.lost), score: mean(q, x => x.score) }; }) }; };
+  return { me: side(all[0]), ai: side(all[1]) };
+}
+
 export const BY_WAITS = ['1〜2枚', '3枚', '4枚', '5〜6枚', '7枚以上'], BY_WALLS = ['0.9枚以下', '1.0〜1.9枚', '2.0〜2.9枚', '3.0〜3.9枚', '4.0枚以上'], BY_TURN = ['〜6巡', '7〜9巡', '10〜12巡', '13巡〜'];
 export const waitAt = n => n < 3 ? 0 : n < 5 ? n - 2 : n < 7 ? 3 : 4, wallAt = e => Math.min(4, Math.floor(e)), turnAt = t => t < 7 ? 0 : t < 10 ? 1 : t < 13 ? 2 : 3;
 /**
@@ -98,11 +118,6 @@ export const waitAt = n => n < 3 ? 0 : n < 5 ? n - 2 : n < 7 ? 3 : 4, wallAt = e
 export function byWaits(rules, hs, of = h => h) {
   const all = [[], []];
   for (const h of hs) facts(rules, h).forEach((f, j) => { if (f.wait) all[j ? 1 : 0].push({ of: of(h), w: f.wait, won: +(h.result.winner === (h.seat + j) % 4) }); });
-  const rate = l => {
-    const n = l.length, k = l.reduce((a, x) => a + x.won, 0), r = k / n, by = new Map(); for (const x of l) by.set(x.of, (by.get(x.of) ?? 0) + x.won - r);
-    const g = by.size, v = n * r * (1 - r), wide = v && g > 1 ? Math.max(1, [...by.values()].reduce((a, x) => a + x * x, 0) * g / (g - 1) / v) : 1, c = wilson(k / wide, n / wide);
-    return { n, k, r: n ? r : null, lo: c.lo, hi: c.hi };
-  };
   const mean = (l, i) => { const x = l.filter(o => o.w[i] != null); return x.length ? x.reduce((a, o) => a + o.w[i], 0) / x.length : null; }, chance = o => { const [n, k] = WAITS.by[waitAt(o.w[1])][turnAt(o.w[0])]; return k / n; };
   const side = (l, seats) => ({ ...rate(l), share: l.length / seats, turn: mean(l, 0), copies: mean(l, 1), walls: mean(l, 2), real: mean(l, 3), hope: l.reduce((a, o) => a + chance(o), 0), dev: Math.sqrt(l.reduce((a, o) => a + chance(o) * (1 - chance(o)), 0)) });
   const split = (names, at, ref) => names.map((name, i) => ({ name, me: rate(all[0].filter(o => at(o.w) === i)), ai: rate(all[1].filter(o => at(o.w) === i)), ref: ref[i][1] / ref[i][0] })), known = all.flat().every(o => o.w[2] != null);

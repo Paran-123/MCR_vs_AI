@@ -1,11 +1,11 @@
 // What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
 // Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
-import { Hand, unpackWalls } from './engine.js?v=f80e92f2';
-import { LEN, LENS, describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=f80e92f2';
-import { FAN_JP, FAN_PT } from './tiles.js?v=f80e92f2';
-import { METRICS, FLOW, pace, byWaits } from './deep.js?v=f80e92f2';
-import { TILT } from './analysis.js?v=f80e92f2';
-import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=f80e92f2';
+import { Hand, unpackWalls } from './engine.js?v=b8b4031e';
+import { LEN, LENS, describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=b8b4031e';
+import { FAN_JP, FAN_PT } from './tiles.js?v=b8b4031e';
+import { METRICS, FLOW, pace, byWaits, byCalls } from './deep.js?v=b8b4031e';
+import { TILT } from './analysis.js?v=b8b4031e';
+import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=b8b4031e';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */
@@ -308,7 +308,7 @@ export function style(rules, hs) {
     return { name, kind, good, d, ...o, near: o.ai ? Math.abs(o.ai) * 0.1 : null, need: ok ? need(o.se, hs.length, Math.abs(o.ai) * 0.1) : null, p: ok && name !== '配牌の向聴数' ? o.pv : null, luck: name === '配牌の向聴数' };
   });
   const c = pace(rules, hs, 'ready'), w = pace(rules, hs, 'win');
-  return { U, list: judge(list, hs.length), ready: c, win: w, waits: byWaits(rules, hs, U.of) };
+  return { U, list: judge(list, hs.length), ready: c, win: w, waits: byWaits(rules, hs, U.of), calls: byCalls(rules, hs, U.of) };
 }
 /** Fans of wins, as shares of the players' wins and of kdens' wins. */
 export function fans(hs) {
@@ -343,7 +343,7 @@ export async function weak(rules, hs, tell) {
 /** One line per person. */
 export function table(rules, hs, sk, deep = true) {
   const est = new Map(sk?.list.map(x => [x.id, x]) ?? []);
-  return people(hs).map(p => { const n = p.l.length, r = p.l.map(h => h.result), me = (h, f) => p.l.filter(f).length, w = p.l.filter(h => h.result.winner === h.seat), q = (deep ? p.l.filter(h => h.an).slice(-300) : []).flatMap(h => spots(rules, h)), e = est.get(p.id); return { id: p.id, n, avg: mean(p.l.map(h => h.result.scores[h.seat])), win: wilson(w.length, n), lose: wilson(me(0, h => h.result.type === 'ron' && h.result.from === h.seat), n), fan: w.length ? mean(w.map(h => h.result.fan)) : null, open: wilson(p.l.filter(h => facts(rules, h)[0].open > 0).length, n), agree: q.length ? q.filter(x => x.same).length / q.length : deep ? null : undefined, days: p.days.size, first: day(p.l[0].at), last: day(p.l.at(-1).at), est: e?.est ?? null, sd: e?.sd ?? null }; });
+  return people(hs).map(p => { const n = p.l.length, r = p.l.map(h => h.result), me = (h, f) => p.l.filter(f).length, w = p.l.filter(h => h.result.winner === h.seat), q = (deep ? p.l.filter(h => h.an).slice(-300) : []).flatMap(h => spots(rules, h)), e = est.get(p.id); return { id: p.id, n, avg: mean(p.l.map(h => h.result.scores[h.seat])), win: wilson(w.length, n), lose: wilson(me(0, h => h.result.type === 'ron' && h.result.from === h.seat), n), fan: w.length ? mean(w.map(h => h.result.fan)) : null, open: wilson(p.l.filter(h => facts(rules, h)[0].open > 0).length, n), melds: mean(p.l.map(h => facts(rules, h)[0].open)), agree: q.length ? q.filter(x => x.same).length / q.length : deep ? null : undefined, days: p.days.size, first: day(p.l[0].at), last: day(p.l.at(-1).at), est: e?.est ?? null, sd: e?.sd ?? null }; });
 }
 /** Places in matches of 4 and 16 hands that were played to the end. */
 export function places(hs) { const m = matches(hs).filter(m => m.done && m.len > 1); return { n: m.length, list: [1, 2, 3, 4].map(r => wilson(m.filter(x => x.rank === r).length, m.length)), rank: m.length ? describe(m.map(x => x.rank)) : null }; }

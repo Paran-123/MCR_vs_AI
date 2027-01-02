@@ -1,17 +1,17 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=f80e92f2';
-import { AI } from './ai.js?v=f80e92f2';
-import { Store } from './store.js?v=f80e92f2';
-import { Desk } from './desk.js?v=f80e92f2';
-import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=f80e92f2';
-import { LEN, LENS, compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=f80e92f2';
-import { Models } from './models.js?v=f80e92f2';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=f80e92f2';
-import { AIMS, MEANS } from './yaku.js?v=f80e92f2';
-import { Collect } from './collect.js?v=f80e92f2';
-import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits } from './deep.js?v=f80e92f2';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts } from './view.js?v=f80e92f2';
-import { REF } from './ref.js?v=f80e92f2';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=f80e92f2';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=b8b4031e';
+import { AI } from './ai.js?v=b8b4031e';
+import { Store } from './store.js?v=b8b4031e';
+import { Desk } from './desk.js?v=b8b4031e';
+import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=b8b4031e';
+import { LEN, LENS, compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=b8b4031e';
+import { Models } from './models.js?v=b8b4031e';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=b8b4031e';
+import { AIMS, MEANS } from './yaku.js?v=b8b4031e';
+import { Collect } from './collect.js?v=b8b4031e';
+import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits, byCalls } from './deep.js?v=b8b4031e';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts, callParts } from './view.js?v=b8b4031e';
+import { REF } from './ref.js?v=b8b4031e';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=b8b4031e';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -39,7 +39,7 @@ let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting 
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), reviewed = r => complete(r.an), fresh = r => !((r.an?.v ?? 0) >= 5);
-const VERSION = 'f80e92f2';   // set by tools/build_site.sh
+const VERSION = 'b8b4031e';   // set by tools/build_site.sh
 const desk = new Desk(ai);
 let fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
@@ -651,7 +651,7 @@ function groupTable(title, rows) {
   const c = x => `<td>${x.n ? pct(x.win.r) : '–'}<small>${pct(x.share)}の局</small></td><td>${x.n ? sign(x.score.mean, 1) : '–'}</td>`;
   return `<table class="two"><thead><tr><th>${title}</th><th>あなた<br>和了率</th><th>平均点</th><th>kdens<br>和了率</th><th>平均点</th></tr></thead><tbody>${rows.map(g => `<tr><td>${g.name}</td>${c(g.me)}${c(g.ai)}</tr>`).join('')}</tbody></table>`;
 }
-const differs = x => `<b>${x.name}</b>がkdensより${x.kind === 'm' && x.name.includes('巡目') ? x.diff > 0 ? '遅い' : '早い' : x.diff > 0 ? '高い' : '低い'}(${val(x, x.me)}、kdensは${val(x, x.ai)})${x.good ? (x.diff > 0) === (x.good > 0) ? '。良い点です' : '。直したい点です' : ''}${badge(x.level)}`;
+const differs = x => `<b>${x.name}</b>がkdensより${x.kind === 'm' && x.name.includes('巡目') ? x.diff > 0 ? '遅い' : '早い' : x.name === '平均副露数' ? x.diff > 0 ? '多い' : '少ない' : x.diff > 0 ? '高い' : '低い'}(${val(x, x.me)}、kdensは${val(x, x.ai)})${x.good ? (x.diff > 0) === (x.good > 0) ? '。良い点です' : '。直したい点です' : ''}${badge(x.level)}`;
 const list = (l, none) => l.length ? `<ul class="say">${l.map(x => `<li>${x}</li>`).join('')}</ul>` : `<p class="say">${none}</p>`;
 const NOTYET = n => n < 20 ? `20局から判定します(いま${n}局)。` : 'kdensとの違いは、まだ見つかっていません。';
 /** Comparing takes a moment, and both the summary and the page of its own need it. */
@@ -668,7 +668,7 @@ function styleView(recs) {
   const m = compared(recs), out = x => x.kind === 'r' ? 100 : 1, d = x => x.kind === 'r' ? 1 : x.d;
   $('#found').innerHTML = list(top2(m).map(differs), NOTYET(recs.length)) + sorted(m.map(x => styleRow(x, 'kdens')), l => forest(l, 0, '%'));
   $('#table').innerHTML = `<table class="tight"><thead><tr><th>項目</th><th>あなた</th><th>kdens</th><th>差と95%の範囲</th></tr></thead><tbody>${m.map(x => `<tr><td>${x.name}</td><td>${val(x, x.me)}<small>${x.meN}回</small></td><td>${val(x, x.ai)}<small>${x.aiN}回</small></td><td>${x.diff == null ? '–' : sign(x.diff * out(x), d(x))}<small>${x.se && x.p != null ? `${sign(x.lo * out(x), d(x))}〜${sign(x.hi * out(x), d(x))}` : ''}</small></td></tr>`).join('')}</tbody></table>`;
-  $('#calls').innerHTML = groupTable('鳴いた回数', groups(rules, recs, ['門前', '1回', '2回', '3回以上'], f => Math.min(3, f.open)));
+  { const [say, body, more] = callParts(byCalls(rules, recs), 'あなた', m); $('#calls').innerHTML = `<p class="say">${say}</p>${body}${fold('くわしい内訳', more)}`; }
   $('#deals').innerHTML = groupTable('配牌', groups(rules, recs, ['3向聴以下', '4向聴', '5向聴以上'], f => f.start <= 3 ? 0 : f.start === 4 ? 1 : 2));
   const [say, body, more] = waitParts(byWaits(rules, recs), 'あなた'); $('#waits').innerHTML = `<p class="say">${say}</p>${body}${fold('平均と数字の表', more)}`;
   const w = pace(rules, recs), y = pace(rules, recs, 'ready'), draw = () => { const a = $('#c3'), b = $('#c4'); if (a) { paceChart(a, w, '和了までの速さ'); paceChart(b, y, '聴牌までの速さ'); } };
@@ -699,10 +699,11 @@ function stats() {
     ${M.n ? block('順位(1局だけの対局を除く)', `${M.n}戦の平均は<b>${M.rank.toFixed(2)}位</b>です(互角なら2.5位)。`, M.ranks.map((k, i) => `<div class="hb"><span>${i + 1}位</span><span class="track"><i style="left:0;width:${k / M.n * 100}%"></i></span><em>${k}回</em></div>`).join(''), soft(`平均標準点は${M.tp.toFixed(2)}点です。標準点は1位から4-2-1-0で、実力が同じなら平均1.75点です。`)) : ''}
     ${(() => { const q = seats(recs); return block('自風ごとの平均点', q && top2([q]).length ? `自風によって成績が違うようです${badge(q.level)}。` : '自風による違いは、見つかっていません。', '', `<table><thead><tr><th>自風</th><th>局数</th><th>平均</th><th>95%の範囲</th></tr></thead><tbody>${s.seats.map((d, i) => `<tr><td>${WIND[i]}</td><td>${d.n}</td><td>${sign(d.mean, 1)}</td><td>${d.lo == null ? '–' : `${sign(d.lo, 0)}〜${sign(d.hi, 0)}`}</td></tr>`).join('')}</tbody></table>`, '数字の表'); })()}${HOW}`,
     style: () => `<section><h2>kdensとの違い</h2>${wait('found')}<p class="small soft">グラフは、同じ卓のkdens 3人の平均より何%多いか・少ないかです。帯は95%の範囲です。</p>${fold('数字の表', `${wait('table')}${soft(`流局率は${pct(s.draw.r)}。聴牌は役が8番に足りない形も含みます。「あなた」を同卓の4人からくじで選び直す計算を1,000回以上くり返し、実際の差がどれだけ珍しいかで判定しています。`)}`)}</section>
+    <section><h2>副露</h2>${wait('calls')}</section>
     <section><h2>和了までの速さ</h2><p class="say">その巡目までに和了した局の割合です。</p>${KEY}<svg class="chart low" id="c3" role="img"></svg></section>
     <section><h2>聴牌までの速さ</h2><p class="say">その巡目までに聴牌した局の割合です。</p>${KEY}<svg class="chart low" id="c4" role="img"></svg></section>
     <section><h2>待ち枚数と和了率</h2>${wait('waits')}</section>
-    <section><h2>場面ごとの結果</h2>${fold('鳴いた回数と結果', `${wait('calls')}${soft('鳴きやすい手はもともと良い手のことも多いので、「鳴いたから勝った」とは限りません。')}`)}${fold('配牌の良さと結果', `${wait('deals')}${soft('配られた13枚の向聴数です(役は考えません)。同じ良さの配牌どうしで比べられます。')}`)}</section>${HOW}`,
+    <section><h2>場面ごとの結果</h2>${fold('配牌の良さと結果', `${wait('deals')}${soft('配られた13枚の向聴数です(役は考えません)。同じ良さの配牌どうしで比べられます。')}`)}</section>${HOW}`,
     fans: () => `${fanSection(s, recs)}
     ${s.wins + s.aiWins ? block('和了の大きさ', '和了したときの番数の割合です。', bars(s.bands.map(b => ({ name: b.b > 99 ? b.a + '番以上' : `${b.a}〜${b.b}番`, a: s.wins ? b.me / s.wins : 0, b: s.aiWins ? b.ai / s.aiWins : 0, ta: s.wins ? pct(b.me / s.wins) : '–', tb: s.aiWins ? pct(b.ai / s.aiWins) : '–' })), 'あなた')) : ''}${HOW}`,
     spots: () => wait('spots'),
