@@ -1,17 +1,17 @@
-import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=b8b4031e';
-import { AI } from './ai.js?v=b8b4031e';
-import { Store } from './store.js?v=b8b4031e';
-import { Desk } from './desk.js?v=b8b4031e';
-import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=b8b4031e';
-import { LEN, LENS, compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=b8b4031e';
-import { Models } from './models.js?v=b8b4031e';
-import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=b8b4031e';
-import { AIMS, MEANS } from './yaku.js?v=b8b4031e';
-import { Collect } from './collect.js?v=b8b4031e';
-import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits, byCalls } from './deep.js?v=b8b4031e';
-import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts, callParts } from './view.js?v=b8b4031e';
-import { REF } from './ref.js?v=b8b4031e';
-import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=b8b4031e';
+import { Hand, Rules, A, decode, dealWalls, packWalls, unpackWalls, cryptoInt } from './engine.js?v=63660737';
+import { AI } from './ai.js?v=63660737';
+import { Store } from './store.js?v=63660737';
+import { Desk } from './desk.js?v=63660737';
+import { grade, summary, riskOf, valueOf, robOf, callsOf, complete, unseen } from './analysis.js?v=63660737';
+import { LEN, LENS, compute, matches, describe, wilson, facts, factCache, setModels } from './stats.js?v=63660737';
+import { Models } from './models.js?v=63660737';
+import { situations, spots, habits, typical, casesIn, cost, HABITS, lossOf } from './situ.js?v=63660737';
+import { AIMS, MEANS } from './yaku.js?v=63660737';
+import { Collect } from './collect.js?v=63660737';
+import { compare, flow, pace, groups, growth, luck, choices, seats, byWaits, byCalls } from './deep.js?v=63660737';
+import { sg, badge, legend, forest, bars, sorted, top2, val, styleRow, ledger, costText, waitParts, callParts } from './view.js?v=63660737';
+import { REF } from './ref.js?v=63660737';
+import { makeSheet, tile, meld, WIND, TILE_JP, FAN_JP, FAN_PT } from './tiles.js?v=63660737';
 
 const $ = s => document.querySelector(s), app = $('#app');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -32,14 +32,21 @@ const DEFAULTS = { len: 16, land: matchMedia('(pointer:coarse)').matches, speed:
 const cfg = { ...DEFAULTS, v: 0, ...ls.get('cfg', { v: 2 }) };
 // These were on by default before v2 and got stored with any other change: switch them off once.
 if (cfg.v < 2) { Object.assign(cfg, { assist: false, numbers: false, v: 2 }); ls.set('cfg', cfg); }
+/** The player's own name, shown where the four players are listed. It stays on the device. At most 12 letters, without line breaks or marks that turn the text around. */
+const letters = s => Intl.Segmenter ? [...new Intl.Segmenter('ja').segment(s)].map(x => x.segment) : [...s];
+const nameOf = s => letters(String(s ?? '').normalize('NFC').replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').trim()).slice(0, 12).join('').slice(0, 60).trim();
+const named = () => { if (!WATCH) WHO[0] = esc(nameOf(cfg.name) || 'あなた'); };
+const nameRow = () => `<label class="opt name"><span>プレイヤー名</span><input id="name" type="text" value="${esc(cfg.name ?? '')}" placeholder="あなた" autocomplete="nickname" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label>`;
+named();
 const CHOICES = [1, 8, 16];   // games of 4 hands can no longer be started; those played before stay in the records
 if (!CHOICES.includes(cfg.len)) cfg.len = DEFAULTS.len;
 if (![80, 200, 700].includes(cfg.speed)) cfg.speed = 200;
 let rules, view = 'home', G = ls.get('game', null), T = null, R = null, waiting = null, sel = null, range = 'all', shown = 20;
 // Asks the browser not to throw away the downloaded networks and the records when space runs low.
+const typing = () => document.activeElement?.id === 'name';
 const keep = () => { keep.done ??= navigator.storage?.persist?.().catch(() => {}) ?? true; };
 const ai = new AI(() => { paintAI(); if (ai.state === 'ready') keep(); }), reviewed = r => complete(r.an), fresh = r => !((r.an?.v ?? 0) >= 5);
-const VERSION = 'b8b4031e';   // set by tools/build_site.sh
+const VERSION = '63660737';   // set by tools/build_site.sh
 const desk = new Desk(ai);
 let fanMin = 6, fanAll = false, fanMode = 'in', part = 'sum';
 const store = new Store(() => { if (['home', 'records', 'stats', 'data'].includes(view)) refresh(); });
@@ -62,11 +69,12 @@ async function update(byHand) {
     catch { if (byHand) toast('確認できませんでした。通信状況を確かめてください'); return; }
   }
   if (newest === VERSION) { if (byHand) toast('最新版です'); return; }
-  if (!byHand && (!TABS.includes(view) || analysing.size || !$('#sheet').hidden)) return;
+  if (!byHand && (typing() || !TABS.includes(view) || analysing.size || !$('#sheet').hidden)) return;
   try { if (!byHand && sessionStorage.getItem('updated') === newest) return; sessionStorage.setItem('updated', newest); } catch { if (!byHand) return; }
   location.reload();
 }
 function go(v) {
+  if (typing()) document.activeElement.blur();
   view = v; waiting = null; sel = null; closeSheet();
   $('#nav').hidden = !TABS.includes(v);
   for (const b of $('#nav').children) b.dataset.tab === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
@@ -159,7 +167,8 @@ function stripScale(L, n, open, j) {
 const box = (x, y, w, h, deg) => `style="left:calc(var(--w)*${x.toFixed(3)});top:calc(var(--w)*${y.toFixed(3)});width:calc(var(--w)*${w.toFixed(3)});height:calc(var(--w)*${h.toFixed(3)});rotate:${deg}deg"`;
 addEventListener('resize', () => { if (TABLES.includes(view)) { app.replaceChildren(); refresh(); } });
 const live = v => { ai.setHold(v); desk.setHold(v); };
-function refresh() { live(view === 'table' && !!T && T.h.phase !== 'end'); fit();  ({ home, records, stats, data, table: drawTable, review: drawReview })[view](); }
+function refresh() { if (typing()) return;   // drawing again would close the keyboard
+ live(view === 'table' && !!T && T.h.phase !== 'end'); fit();  ({ home, records, stats, data, table: drawTable, review: drawReview })[view](); }
 function sheet(html) { const s = $('#sheet'); s.innerHTML = `<div role="dialog" aria-modal="true">${html}</div>`; s.hidden = false; s.querySelector('button')?.focus({ preventScroll: true }); }
 function closeSheet() { $('#sheet').hidden = true; $('#sheet').innerHTML = ''; }
 
@@ -179,6 +188,7 @@ function home() {
     <div class="fan" aria-hidden="true">${[0, 1, 2, 12, 13, 14, 24, 25, 26].map(t => tile(t)).join('')}</div></div>
   <div class="page">
     ${G ? `<button class="pri" data-do="resume">続きから(${LEN[G.len]} ${G.no + 1}局目)</button>` : ''}
+    ${nameRow()}
     <div class="seg" role="group" aria-label="対局の長さ">${CHOICES.map(n => `<button data-len="${n}" aria-pressed="${cfg.len === n}">${LEN[n]}</button>`).join('')}</div>
     <button class="${G ? '' : 'pri'}" data-do="start">${G ? '今の対局をやめて新しく始める' : '対局を始める'}</button>
     <div class="aistat">${aiStatus()}</div>
@@ -343,7 +353,7 @@ function board(el, h, me, o = {}) {
     const conc = j ? `<span class="conc">${mine.map(face).join('')}${drew == null ? '' : `<span class="drawn">${face(drew)}</span>`}</span>` : '';
     return `<div class="river" ${RIVER[j]}>${river(h, p, j % 2 ? L.b : L.a, L['r' + j], last)}</div>${j ? `<div class="strip p${j}" ${L.live ? STRIP[j].replace('style="', `style="--v:calc(var(--w)*${stripScale(L, need[j], o.open, j).toFixed(2)});`) : STRIP[j]}>${conc}<span class="melds">${h.packs[p].slice().reverse().map(k => meld(k, p, o.open)).join('')}</span></div>` : ''}${o.calls?.[p] ? `<div class="call" style="left:calc(var(--w)*${CALL[j][0]});top:calc(var(--w)*${CALL[j][1]})"><span>${o.calls[p]}</span></div>` : ''}`;
   };
-  const plate = p => { const j = (p - me + 4) % 4; return `<div class="p${j} ${h.phase !== 'end' && h.turn === p ? 'turn' : ''}" aria-label="${WHO[j]}"><b class="${p ? '' : 'east'}">${WIND[p]}</b>${o.total ? ` <b>${sign(o.total[j])}</b>` : ''} <span class="soft">残${h.walls[p].length}</span>${(o.takes?.[j] ?? []).map(s => ` <i>${s}</i>`).join('')}</div>`; };
+  const plate = p => { const j = (p - me + 4) % 4; return `<div class="p${j} ${h.phase !== 'end' && h.turn === p ? 'turn' : ''}" aria-label="${WHO[j]}">${!j && L.live && cfg.name ? `<em>${WHO[0]}</em> ` : ''}<b class="${p ? '' : 'east'}">${WIND[p]}</b>${o.total ? ` <b>${sign(o.total[j])}</b>` : ''} <span class="soft">残${h.walls[p].length}</span>${(o.takes?.[j] ?? []).map(s => ` <i>${s}</i>`).join('')}</div>`; };
   patch(el, [...[0, 1, 2, 3].map(wing), `<div class="hub ${L.hub * L.w < 68 ? 'tight' : ''} ${o.takes ? 'takes' : ''} ${o.fixed && L.hub * L.w < 50 ? 'tiny' : ''}" ${box(hx, hy, L.a, L.hub, 0)}>${[0, 1, 2, 3].map(plate).join('')}<div class="mid"><strong>${o.title ?? WIND[h.quan] + '場'}</strong>${o.note ? `<div class="assist">${o.note}</div>` : ''}</div></div>`]);
 }
 /** Writes only the regions whose markup changed. */
@@ -517,7 +527,7 @@ function opinion(h) {
   const list = x.t.slice(0, F.land ? 4 : 5).filter(([, p], i) => i < 3 || p >= 0.005), top = list[0][1];
   if (!list.some(([a]) => a === x.a)) { if (F.land) list.length = Math.min(3, list.length); list.push([x.a, x.p]); }
   const g = grade(x), cuts = list.map(([a]) => decode(a)).filter(d => d.k === 'play').map(d => d.tile), notes = ahead(h, me, cuts.map(t => { const r = h.hands[me].slice(); r.splice(r.indexOf(t), 1); return r; }));
-  return `<div class="cand head"><span class="what"><i class="sq"></i>${WHO[0]}: <span class="grade g-${g}">${GR[g]}</span></span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}</div>` + list.map(([a, p]) => {
+  return `<div class="cand head"><span class="what"><i class="sq"></i><u class="wn">${WHO[0]}</u>: <span class="grade g-${g}">${GR[g]}</span></span><small></small><span class="pk">kdens</span><em>${x.w || x.c ? '和了率' : ''}</em><em>${x.r || x.q ? '放銃率' : ''}</em>${F.land ? '' : `<em>${x.m ? '鳴かれ' : ''}</em>`}</div>` + list.map(([a, p]) => {
     const d = decode(a);
     let note = '', taken = null, rr = robOf(x, a), est = null;
     if (d.k === 'play') { const l = notes?.[cuts.indexOf(d.tile)], all = l?.length ? inWall(l) : null; if (l?.length) note = F.land ? `待ち${sum(l.map(w => w[1]))}枚${all == null ? '' : `・山に約${all}枚`}` : `待ち${sum(l.map(w => w[1]))}${all == null ? '' : ' 山' + all}`; rr = riskOf(x, d.tile); taken = callsOf(x, d.tile); }
@@ -539,7 +549,7 @@ function drawReview() {
   sel = null;
   const dis = R.rec.an && R.line === 'real' ? '' : 'disabled';
   app.innerHTML = `<div class="review"><div class="side"><div class="top"><button data-do="back">戻る</button><span class="grow small num" id="whereat"></span><button data-do="reopen">${R.open ? '手牌を隠す' : '全員の手牌'}</button><button data-do="turn">${document.body.classList.contains('land') ? '縦に' : '横に'}</button><button data-do="recmenu" aria-label="この牌譜の操作">操作</button></div>
-    ${R.rec.an?.shadow ? `<div class="seg"><button data-line="real" aria-pressed="${R.line === 'real'}">${WHO[0]}の局</button><button data-line="ai" aria-pressed="${R.line === 'ai'}">kdensが打ったら</button></div>` : '<div></div>'}
+    ${R.rec.an?.shadow ? `<div class="seg"><button data-line="real" aria-pressed="${R.line === 'real'}"><u class="wn">${WHO[0]}</u>の局</button><button data-line="ai" aria-pressed="${R.line === 'ai'}">kdensが打ったら</button></div>` : '<div></div>'}
     <div class="op" style="order:2"></div>
     <div class="track" style="order:3">${dis ? '' : `<svg aria-hidden="true">${R.rec.an.d.map(x => [x.k, grade(x)]).filter(x => x[1] !== 'match').map(([k, g]) => `<rect class="k-${g}" x="${(k / (R.steps.length || 1) * 100).toFixed(2)}%" width="3" height="7" rx="1"/>`).join('')}</svg>`}<input type="range" id="seek" min="0" max="${R.steps.length}" value="${R.k}" aria-label="手順"></div>
     <div class="ctl" style="order:4"><button data-jump="-1" ${dis}>前の<br>ズレ</button><button data-own="-1">前の<br>判断</button><button data-step="-1">戻す</button><button data-step="1">進める</button><button data-own="1">次の<br>判断</button><button data-jump="1" ${dis}>次の<br>ズレ</button></div></div>
@@ -793,7 +803,7 @@ function data() {
   const o = (k, n) => `<label class="opt"><span>${n}</span><input type="checkbox" role="switch" id="cfg-${k}" data-cfg="${k}" ${cfg[k] ? 'checked' : ''}></label>`;
   const cloud = { none: collect.on && collect.s.ok ? 'この端末のブラウザに保存しています。' : 'この端末のブラウザにだけ保存しています。', connecting: 'クラウドに接続しています…', ok: store.dirty.size ? `クラウドへ送信中(残り${store.dirty.size}件)` : 'この端末とクラウドの両方に保存済みです。', error: `クラウドに保存できていません(${esc(store.cloudError)})。端末には残っています。` }[store.cloud];
   app.innerHTML = `<div class="page"><h1>設定</h1>
-    <section><h2>対局</h2>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '聴牌の待ち・番数を表示(8番以上だけ)')}${o('onetap', '1回のタップで打牌')}${o('numbers', '牌の隅に数字を表示')}
+    <section><h2>対局</h2>${nameRow()}<p class="small soft">12文字まで。対局と検討の画面に出ます。この端末にだけ保存し、作者には送りません。</p>${o('land', '卓を横画面で表示(端末が縦でも)')}${o('assist', '聴牌の待ち・番数を表示(8番以上だけ)')}${o('onetap', '1回のタップで打牌')}${o('numbers', '牌の隅に数字を表示')}
       <label class="opt"><span>進行の速さ</span><select id="cfg-speed">${[[80, '速い'], [200, 'ふつう'], [700, 'ゆっくり']].map(([v, n]) => `<option value="${v}" ${cfg.speed == v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></section>
     <section><h2>記録</h2><p>${store.list().length}局。${cloud}</p>${store.localError ? `<p class="small">端末に保存できません: ${esc(store.localError)}</p>` : ''}
       <div class="btns"><button data-do="export">すべて書き出す</button><button data-do="import">読み込む</button>${store.cloud === 'error' ? '<button data-do="sync">クラウドに再接続</button>' : ''}</div><input type="file" id="file" accept=".json,application/json" hidden></section>
@@ -863,7 +873,7 @@ const DO = {
   },
   update() { update(true); },
   resetcfg() { sheet('<h2>設定を初期状態に戻しますか</h2><p>牌譜と成績は消えません。</p><div class="btns"><button class="pri" data-do="resetcfgyes">設定を戻す</button><button data-do="close">やめる</button></div>'); },
-  resetcfgyes() { for (const k in cfg) delete cfg[k]; Object.assign(cfg, DEFAULTS); ls.set('cfg', null); makeSheet(cfg.numbers); go('data'); toast('設定を戻しました'); },
+  resetcfgyes() { for (const k in cfg) delete cfg[k]; Object.assign(cfg, DEFAULTS); named(); ls.set('cfg', null); makeSheet(cfg.numbers); go('data'); toast('設定を戻しました'); },
   shareyes() { closeSheet(); collect.answer(true); collect.visit(); toast('ありがとうございます'); if (view === 'data') data(); },
   shareall() { collect.answer(true, true).then(() => { if (view === 'data') data(); }); toast('ありがとうございます'); if (view === 'data') data(); },
   async shareno() { if (Object.keys(collect.s.sent).length) return DO.shareoff(); closeSheet(); collect.answer(false); toast('対局データは送りません。記録はこの端末の中だけです'); if (view === 'data') data(); },
@@ -906,18 +916,21 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.spot && d.open && !d.lastChild.innerHTML) d.lastChild.innerHTML = spotsView.open(+d.dataset.spot); }, true);
 document.addEventListener('input', e => {
+  if (e.target.id === 'name') { cfg.name = nameOf(e.target.value); named(); ls.set('cfg', cfg); return; }
   if (e.target.id !== 'seek') return;
   R.k = +e.target.value;
   drawReview.raf ??= requestAnimationFrame(() => { drawReview.raf = null; if (view === 'review') drawReviewState(); });
 });
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset.cfg) cfg[t.dataset.cfg] = t.checked;
+  if (t.id === 'name') { t.value = cfg.name = nameOf(t.value); named(); }
+  else if (t.dataset.cfg) cfg[t.dataset.cfg] = t.checked;
   else if (t.id === 'cfg-speed') cfg.speed = +t.value;
   else if (t.id === 'file') { if (t.files[0]) importFile(t.files[0]); t.value = ''; return; } else return;
   ls.set('cfg', cfg); if (t.dataset.cfg === 'numbers') makeSheet(cfg.numbers);
 });
 document.addEventListener('keydown', e => {
+  if (e.target.id === 'name' && e.key === 'Enter' && !e.isComposing) e.target.blur();
   if (e.key === 'Escape') { if ($('#sheet [data-do=close]')) closeSheet(); else if (WATCH && R) DO.back(); }
   if (view === 'review' && e.target.id !== 'seek' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { R.k = Math.max(0, Math.min(R.steps.length, R.k + (e.key === 'ArrowRight' ? 1 : -1))); drawReviewState(); }
 });

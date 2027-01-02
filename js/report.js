@@ -1,11 +1,11 @@
 // What can be said about everybody who plays on the public site (shown by owner.html, after signing in).
 // Hands of one person resemble each other, so wherever there are enough people the error is counted in people, not in hands.
-import { Hand, unpackWalls } from './engine.js?v=b8b4031e';
-import { LEN, LENS, describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=b8b4031e';
-import { FAN_JP, FAN_PT } from './tiles.js?v=b8b4031e';
-import { METRICS, FLOW, pace, byWaits, byCalls } from './deep.js?v=b8b4031e';
-import { TILT } from './analysis.js?v=b8b4031e';
-import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=b8b4031e';
+import { Hand, unpackWalls } from './engine.js?v=63660737';
+import { LEN, LENS, describe, wilson, compute, matches, facts, fisherP, tP, tOf, judge, steady, wide, need, belief, normalP, gap, KEEP } from './stats.js?v=63660737';
+import { FAN_JP, FAN_PT } from './tiles.js?v=63660737';
+import { METRICS, FLOW, pace, byWaits, byCalls } from './deep.js?v=63660737';
+import { TILT } from './analysis.js?v=63660737';
+import { situations, spots, habits, cost, ready, SPOTS, sound, kindOf, KINDS } from './situ.js?v=63660737';
 
 const pause = () => new Promise(r => setTimeout(r));
 /** Runs f over a list in slices, so that a page stays alive; tell(share done). */

@@ -1,11 +1,11 @@
 // What the owner's site shows: one function per page, from the answers of report.js. Pages link to each other with #addresses (see owner.js).
 // The page's rules forbid style="…" in HTML, so sizes are SVG attributes and tiles get their picture from owner.css.
-import { decode, replay } from './engine.js?v=b8b4031e';
-import { spots } from './situ.js?v=b8b4031e';
-import { LEN, LENS } from './stats.js?v=b8b4031e';
-import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=b8b4031e';
-import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts, callParts } from './view.js?v=b8b4031e';
-import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=b8b4031e';
+import { decode, replay } from './engine.js?v=63660737';
+import { spots } from './situ.js?v=63660737';
+import { LEN, LENS } from './stats.js?v=63660737';
+import { FAN_JP, FAN_PT, TILE_JP, WIND } from './tiles.js?v=63660737';
+import { sg, pc, num, pv, LEVEL, badge, legend, forest, bars, sorted, top2, val, styleRow, styleRows, round, ledger, costText, waitParts, callParts } from './view.js?v=63660737';
+import { week, back, habit, need, people, standing, KEEP, DEEP } from './report.js?v=63660737';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), DAY = 864e5;
 const jp = at => new Date(at + 9 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replaceAll('-', '/'), dayOf = at => new Date(at + 9 * 36e5).toISOString().slice(0, 10);

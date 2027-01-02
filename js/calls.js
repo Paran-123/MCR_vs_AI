@@ -1,5 +1,5 @@
 // What a discard looks like to the player: numbers about the tile and the other seats, for the chances that it is won on or taken (models.js).
-import { unseen } from './analysis.js?v=b8b4031e';
+import { unseen } from './analysis.js?v=63660737';
 
 /** What the table tells beyond tiles and melds: tiles a seat let go since its hand last changed, and how it has been discarding. */
 function habits(h, me) {

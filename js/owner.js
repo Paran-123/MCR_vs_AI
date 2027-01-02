@@ -1,11 +1,11 @@
 // The owner's page: signs in to the store and shows the report. What protects the data is the store itself (tools/collect.sql):
 // it gives rows to the owner's sign-in only, so this page can be public without showing anything.
-import { STORE, parcel } from './collect.js?v=b8b4031e';
-import { Rules } from './engine.js?v=b8b4031e';
-import { brief, seed } from './situ.js?v=b8b4031e';
-import { AN_V } from './analysis.js?v=b8b4031e';
-import { people, standing } from './report.js?v=b8b4031e';
-import { pages, sheets, wire } from './owner-pages.js?v=b8b4031e';
+import { STORE, parcel } from './collect.js?v=63660737';
+import { Rules } from './engine.js?v=63660737';
+import { brief, seed } from './situ.js?v=63660737';
+import { AN_V } from './analysis.js?v=63660737';
+import { people, standing } from './report.js?v=63660737';
+import { pages, sheets, wire } from './owner-pages.js?v=63660737';
 
 const main = document.getElementById('main'), KEY = 'owner-session', $ = s => main.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -141,7 +141,7 @@ const brain = (() => {
       if (wants(at).includes(d.name) || d.id) soon();
     } else if (d.n !== n) return; else if (d.part != null) { const e = $('#wait'); if (e) e.textContent = `分析中… ${Math.round(d.part * 100)}%`; } else if (d.error) $('#body').innerHTML = `<p class="err">分析できませんでした: ${esc(d.error)}</p>`;
   };
-  const up = () => { if (w) return w; w = new Worker(new URL('./brain.js?v=b8b4031e', import.meta.url), { type: 'module' }); w.onmessage = on; w.onerror = e => { e.preventDefault?.(); w.terminate(); w = null; put = [...rows.values()]; reset = true; last = null; got?.no(new Error('分析を始められませんでした。ページを読み込み直してください。')); }; return w; };
+  const up = () => { if (w) return w; w = new Worker(new URL('./brain.js?v=63660737', import.meta.url), { type: 'module' }); w.onmessage = on; w.onerror = e => { e.preventDefault?.(); w.terminate(); w = null; put = [...rows.values()]; reset = true; last = null; got?.no(new Error('分析を始められませんでした。ページを読み込み直してください。')); }; return w; };
   return { take: tell => new Promise((ok, no) => { got = { ok, no, tell }; up().postMessage({ put: put.map(better), reset }); put = []; reset = false; }).finally(() => { got = null; }), ask: q => up().postMessage({ ...q, n: ++n }), end() { w?.terminate(); w = null; got?.no(new Error('logout')); } };
 })();
 let later = 0; const soon = () => { later ||= setTimeout(() => { later = 0; if (!all) return; const at = here(); if (!stale.get(key(at.who)) || full(done.get(key(at.who)), at)) { stale.delete(key(at.who)); draw(); } }, 16); };

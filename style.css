@@ -176,6 +176,10 @@ td small{display:block;color:var(--soft);font-size:13px}
 .hb .track{height:14px;position:relative}.hb .track i{position:absolute;top:0;bottom:0;border-radius:0 4px 4px 0;background:var(--me)}
 .opt{display:flex;justify-content:space-between;gap:14px;align-items:center;min-height:48px;border-bottom:1px solid #174f4b}
 .opt input{width:24px;height:24px;accent-color:var(--red);flex:none}
+.opt.name input{width:min(15em,60%);height:44px;font-size:16px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px}.opt.name{border:0}
+.hub .p0:has(em){display:flex;gap:.25em;justify-content:center;max-width:100%;box-sizing:border-box}.hub .p0 em{font-style:normal;flex:0 1 auto;min-width:0;max-width:6em;overflow:hidden;text-overflow:ellipsis}.hub .p0 em~*{flex:none}.hub.takes em,.hub.tiny em{display:none}
+.pts>div{min-width:0;overflow-wrap:anywhere}
+.wn{text-decoration:none;display:inline-block;max-width:4.2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .opt select{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:4px 8px}
 a{color:#ffc79c}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}.call{animation:none;opacity:0}}
@@ -235,3 +239,5 @@ button.figs{width:100%;background:var(--panel);border-radius:12px;padding:12px 1
 .gaps small.bad{color:#ff9d84;font-size:14px;font-weight:700}.gaps small.good{color:#8cc4ff;font-size:14px;font-weight:700}.cand.head b{margin-left:2px}
 .rare>summary{padding:12px 0;color:#ffc79c;cursor:pointer;font-size:14px}
 @media(max-width:359px){.parts button{font-size:12.5px!important;padding:0!important}}
+
+@media(max-width:359px){.port .cand{grid-template-columns:62px 30px minmax(0,1fr) 42px 42px 42px}}
